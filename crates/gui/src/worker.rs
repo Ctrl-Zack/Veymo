@@ -55,6 +55,7 @@ pub fn run(requests: Receiver<Settings>, send: impl Fn(Update)) {
             Err(e) => {
                 let text = match e {
                     Error::Io(e) => format!("{e}. Connect the mouse, and close the IGNIX V2 app if it is open."),
+                    Error::Timeout(_) => "The mouse is not answering. Move or click it to wake it up.".into(),
                     e => e.to_string(),
                 };
                 if text != last_error {

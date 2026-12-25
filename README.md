@@ -2,16 +2,18 @@
 
 A lightweight, native settings app for keyboards and mice. It replaces separate vendor utilities with one small program that stores settings on the device and leaves nothing running when closed.
 
-> **Status: early development.** One mouse is supported on Windows. Keyboard support is next.
+> **Status: early development.** One mouse and one keyboard are supported on Windows.
 
 ## Features
 
 - **DPI:** up to six stages, from 50 to 30,000 in steps of 50
 - **Buttons:** mouse, media, browser and DPI actions, or any key combination
 - **Performance:** polling rate, debounce, sleep timers, angle snapping and ripple control
+- **Keyboard keys:** make a key send another key or a shortcut
+- **Keyboard lighting:** effect, brightness and speed
 - **Live monitor:** measured polling rate graph, hand speed, button presses and scroll wheel notches
 - **Device status:** battery level, charging state and connection type
-- **Command line:** read, change, back up and restore settings with `km`
+- **Command line:** read, change, back up and restore mouse settings with `km`
 
 ## Supported devices
 
@@ -19,7 +21,7 @@ A lightweight, native settings app for keyboards and mice. It replaces separate 
 |---|---|---|
 | VortexSeries IGNIX F5V2 | USB cable | Working. DPI and polling rate writes verified on hardware; other settings still being tested |
 | VortexSeries IGNIX F5V2 | 2.4 GHz receiver | Connects and reads settings; writes not yet verified |
-| VortexSeries MONO 65 | USB cable | Planned |
+| VortexSeries MONO 65 | USB cable | Key replacement and shortcuts verified on hardware; lighting still being tested |
 
 ## Resource use
 
@@ -83,10 +85,10 @@ Make a backup before changing anything for the first time.
 ## Roadmap
 
 1. Complete hardware testing of the IGNIX F5V2
-2. MONO 65 key remapping and lighting
+2. Complete hardware testing of the MONO 65, then macros
 3. More device families, including VIA-compatible keyboards
 4. Linux and macOS support
-5. Macros and per-application profiles
+5. Macros stored on the device
 
 ## License
 

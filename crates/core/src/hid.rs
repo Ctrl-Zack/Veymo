@@ -1,5 +1,6 @@
 use crate::{Error, Result, Transport};
-use hidapi::{HidApi, HidDevice};
+pub use hidapi::HidApi;
+use hidapi::HidDevice;
 use std::time::Duration;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -25,6 +26,11 @@ pub fn api() -> Result<HidApi> {
 
 pub fn is_present(api: &HidApi, m: Match) -> bool {
     find(api, m).is_some()
+}
+
+pub fn is_connected(api: &mut HidApi, m: Match) -> bool {
+    let refreshed = api.reset_devices().and_then(|()| api.add_devices(m.vid, m.pid));
+    refreshed.is_ok() && is_present(api, m)
 }
 
 fn find(api: &HidApi, m: Match) -> Option<&hidapi::DeviceInfo> {

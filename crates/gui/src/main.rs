@@ -1,6 +1,7 @@
 #![windows_subsystem = "windows"]
 
 mod graph;
+mod keyboard;
 mod scroll;
 mod worker;
 
@@ -234,6 +235,8 @@ fn main() -> Result<(), slint::PlatformError> {
     ui.set_key_names(names(&keys, |k| k.0.clone()));
     ui.set_key_action(KEY_ACTION as i32);
     status(&ui, "Looking for the mouse...", false);
+
+    keyboard::setup(&ui);
 
     let (requests, inbox) = mpsc::channel();
     let weak = ui.as_weak();

@@ -1,4 +1,8 @@
 import { Button, CheckBox, ComboBox, GroupBox, HorizontalBox, Palette, Slider, SpinBox, Switch, TabWidget, VerticalBox } from "std-widgets.slint";
+import { DeviceCard, Footer, Setting } from "common.slint";
+import { Keyboard, KeyboardPage, KeyRow } from "keyboard.slint";
+
+export { Keyboard, KeyRow }
 
 export struct Stage { dpi: int }
 export struct ButtonRow {
@@ -6,20 +10,6 @@ export struct ButtonRow {
     action: int,
     ctrl: bool, shift: bool, alt: bool, win: bool,
     key: int,
-}
-
-component Setting inherits HorizontalLayout {
-    in property <string> title;
-    in property <string> hint;
-    spacing: 16px;
-    VerticalLayout {
-        alignment: center;
-        horizontal-stretch: 1;
-        spacing: 2px;
-        Text { text: root.title; font-size: 14px; }
-        if root.hint != "": Text { text: root.hint; font-size: 12px; opacity: 0.65; wrap: word-wrap; }
-    }
-    VerticalLayout { alignment: center; width: 170px; @children }
 }
 
 component Reading inherits VerticalLayout {
@@ -218,7 +208,8 @@ export component MainWindow inherits Window {
     callback revert();
 
     property <bool> editable: root.connected && !root.busy;
-    property <bool> monitoring: tabs.current-index == 3;
+    property <int> device: 0;
+    property <bool> monitoring: root.device == 0 && tabs.current-index == 3;
     changed monitoring => { root.monitor(root.monitoring); }
 
     HorizontalLayout {
@@ -230,169 +221,168 @@ export component MainWindow inherits Window {
                 padding: 16px;
                 spacing: 10px;
                 Text { text: "DEVICES"; font-size: 11px; opacity: 0.6; }
-                Rectangle {
-                    border-radius: 6px;
-                    background: Palette.control-background;
-                    border-width: 1px;
-                    border-color: Palette.border;
-                    VerticalLayout {
-                        padding: 12px;
-                        spacing: 4px;
-                        Text { text: "IGNIX F5V2"; font-size: 15px; font-weight: 600; }
-                        Text { text: root.connected ? root.link : "Not connected"; font-size: 12px; opacity: 0.7; }
-                        if root.connected && root.battery >= 0: Text {
-                            text: "Battery " + root.battery + "%" + (root.charging ? ", charging" : "");
-                            font-size: 12px;
-                            opacity: 0.7;
-                        }
-                    }
+                DeviceCard {
+                    name: "IGNIX F5V2";
+                    connection: root.connected ? root.link : "Not connected";
+                    detail: root.connected && root.battery >= 0 ? "Battery " + root.battery + "%" + (root.charging ? ", charging" : "") : "";
+                    selected: root.device == 0;
+                    clicked => { root.device = 0; }
+                }
+                DeviceCard {
+                    name: "MONO 65";
+                    connection: Keyboard.connected ? "USB cable" : "Not connected";
+                    selected: root.device == 1;
+                    clicked => { root.device = 1; }
                 }
             }
         }
 
-        VerticalBox {
-            padding: 16px;
-            spacing: 12px;
-            tabs := TabWidget {
-                vertical-stretch: 1;
-                Tab {
-                    title: "DPI";
-                    VerticalBox {
-                        alignment: start;
-                        spacing: 10px;
-                        Text { text: "The DPI button steps through these. Select a number to make that stage active now."; font-size: 12px; opacity: 0.65; wrap: word-wrap; }
-                        for stage[i] in root.stages: StageRow {
-                            number: i + 1;
-                            active: root.active-stage == i;
-                            enabled: root.editable;
-                            dpi: stage.dpi;
-                            activated => { root.active-stage = i; root.edited(); }
-                            edited(dpi) => { stage.dpi = dpi; root.edited(); }
-                        }
-                        HorizontalLayout {
+        Rectangle {
+            horizontal-stretch: 1;
+            VerticalBox {
+                visible: root.device == 0;
+                width: 100%;
+                height: 100%;
+                padding: 16px;
+                spacing: 12px;
+                tabs := TabWidget {
+                    vertical-stretch: 1;
+                    Tab {
+                        title: "DPI";
+                        VerticalBox {
                             alignment: start;
-                            spacing: 8px;
-                            Button { text: "Add stage"; enabled: root.editable && root.stages.length < 6; clicked => { root.add-stage(); } }
-                            Button { text: "Remove last"; enabled: root.editable && root.stages.length > 1; clicked => { root.remove-stage(); } }
-                        }
-                    }
-                }
-                Tab {
-                    title: "Buttons";
-                    VerticalBox {
-                        alignment: start;
-                        spacing: 12px;
-                        for row[i] in root.buttons: HorizontalLayout {
                             spacing: 10px;
-                            Text { text: row.name; width: 70px; vertical-alignment: center; font-size: 14px; }
-                            ComboBox {
-                                width: 190px;
+                            Text { text: "The DPI button steps through these. Select a number to make that stage active now."; font-size: 12px; opacity: 0.65; wrap: word-wrap; }
+                            for stage[i] in root.stages: StageRow {
+                                number: i + 1;
+                                active: root.active-stage == i;
                                 enabled: root.editable;
-                                model: root.action-names;
-                                current-index: row.action;
-                                selected => { row.action = self.current-index; root.edited(); }
+                                dpi: stage.dpi;
+                                activated => { root.active-stage = i; root.edited(); }
+                                edited(dpi) => { stage.dpi = dpi; root.edited(); }
                             }
-                            if row.action == root.key-action: HorizontalLayout {
-                                spacing: 6px;
-                                CheckBox { text: "Ctrl"; enabled: root.editable; checked: row.ctrl; toggled => { row.ctrl = self.checked; root.edited(); } }
-                                CheckBox { text: "Shift"; enabled: root.editable; checked: row.shift; toggled => { row.shift = self.checked; root.edited(); } }
-                                CheckBox { text: "Alt"; enabled: root.editable; checked: row.alt; toggled => { row.alt = self.checked; root.edited(); } }
-                                CheckBox { text: "Win"; enabled: root.editable; checked: row.win; toggled => { row.win = self.checked; root.edited(); } }
+                            HorizontalLayout {
+                                alignment: start;
+                                spacing: 8px;
+                                Button { text: "Add stage"; enabled: root.editable && root.stages.length < 6; clicked => { root.add-stage(); } }
+                                Button { text: "Remove last"; enabled: root.editable && root.stages.length > 1; clicked => { root.remove-stage(); } }
+                            }
+                        }
+                    }
+                    Tab {
+                        title: "Buttons";
+                        VerticalBox {
+                            alignment: start;
+                            spacing: 12px;
+                            for row[i] in root.buttons: HorizontalLayout {
+                                spacing: 10px;
+                                Text { text: row.name; width: 70px; vertical-alignment: center; font-size: 14px; }
                                 ComboBox {
-                                    width: 110px;
+                                    width: 190px;
                                     enabled: root.editable;
-                                    model: root.key-names;
-                                    current-index: row.key;
-                                    selected => { row.key = self.current-index; root.edited(); }
+                                    model: root.action-names;
+                                    current-index: row.action;
+                                    selected => { row.action = self.current-index; root.edited(); }
                                 }
+                                if row.action == root.key-action: HorizontalLayout {
+                                    spacing: 6px;
+                                    CheckBox { text: "Ctrl"; enabled: root.editable; checked: row.ctrl; toggled => { row.ctrl = self.checked; root.edited(); } }
+                                    CheckBox { text: "Shift"; enabled: root.editable; checked: row.shift; toggled => { row.shift = self.checked; root.edited(); } }
+                                    CheckBox { text: "Alt"; enabled: root.editable; checked: row.alt; toggled => { row.alt = self.checked; root.edited(); } }
+                                    CheckBox { text: "Win"; enabled: root.editable; checked: row.win; toggled => { row.win = self.checked; root.edited(); } }
+                                    ComboBox {
+                                        width: 110px;
+                                        enabled: root.editable;
+                                        model: root.key-names;
+                                        current-index: row.key;
+                                        selected => { row.key = self.current-index; root.edited(); }
+                                    }
+                                }
+                                Rectangle { }
                             }
-                            Rectangle { }
                         }
                     }
-                }
-                Tab {
-                    title: "Performance";
-                    VerticalBox {
-                        alignment: start;
-                        spacing: 16px;
-                        Setting {
-                            title: "Polling rate";
-                            hint: "How often the mouse reports its position. Higher uses more battery.";
-                            ComboBox { enabled: root.editable; model: root.rate-names; current-index <=> root.rate; selected => { root.edited(); } }
-                        }
-                        Setting {
-                            title: "Debounce";
-                            hint: "Raise this if single clicks register twice.";
-                            ComboBox { enabled: root.editable; model: root.debounce-names; current-index <=> root.debounce; selected => { root.edited(); } }
-                        }
-                        Setting {
-                            title: "Light sleep after";
-                            hint: "Wakes instantly.";
-                            ComboBox { enabled: root.editable; model: root.light-sleep-names; current-index <=> root.light-sleep; selected => { root.edited(); } }
-                        }
-                        Setting {
-                            title: "Deep sleep after";
-                            hint: "Saves the most battery.";
-                            ComboBox { enabled: root.editable; model: root.deep-sleep-names; current-index <=> root.deep-sleep; selected => { root.edited(); } }
-                        }
-                        Setting {
-                            title: "Angle snapping";
-                            hint: "Straightens nearly straight movements.";
-                            Switch { enabled: root.editable; checked <=> root.angle-snapping; toggled => { root.edited(); } }
-                        }
-                        Setting {
-                            title: "Ripple control";
-                            hint: "Smooths jitter at high DPI.";
-                            Switch { enabled: root.editable; checked <=> root.ripple-control; toggled => { root.edited(); } }
-                        }
-                    }
-                }
-                Tab {
-                    title: "Monitor";
-                    VerticalBox {
-                        spacing: 14px;
-                        HorizontalLayout {
+                    Tab {
+                        title: "Performance";
+                        VerticalBox {
+                            alignment: start;
                             spacing: 16px;
-                            Reading { label: "Polling rate now"; value: root.rate-now; unit: "Hz"; }
-                            Reading { label: "10 s average"; value: root.rate-average; unit: "Hz"; }
-                            Reading { label: "Hand speed"; value: root.speed; unit: "cm/s"; }
-                            Reading { label: "Active DPI"; value: root.active-dpi; unit: ""; }
+                            Setting {
+                                title: "Polling rate";
+                                hint: "How often the mouse reports its position. Higher uses more battery.";
+                                ComboBox { enabled: root.editable; model: root.rate-names; current-index <=> root.rate; selected => { root.edited(); } }
+                            }
+                            Setting {
+                                title: "Debounce";
+                                hint: "Raise this if single clicks register twice.";
+                                ComboBox { enabled: root.editable; model: root.debounce-names; current-index <=> root.debounce; selected => { root.edited(); } }
+                            }
+                            Setting {
+                                title: "Light sleep after";
+                                hint: "Wakes instantly.";
+                                ComboBox { enabled: root.editable; model: root.light-sleep-names; current-index <=> root.light-sleep; selected => { root.edited(); } }
+                            }
+                            Setting {
+                                title: "Deep sleep after";
+                                hint: "Saves the most battery.";
+                                ComboBox { enabled: root.editable; model: root.deep-sleep-names; current-index <=> root.deep-sleep; selected => { root.edited(); } }
+                            }
+                            Setting {
+                                title: "Angle snapping";
+                                hint: "Straightens nearly straight movements.";
+                                Switch { enabled: root.editable; checked <=> root.angle-snapping; toggled => { root.edited(); } }
+                            }
+                            Setting {
+                                title: "Ripple control";
+                                hint: "Smooths jitter at high DPI.";
+                                Switch { enabled: root.editable; checked <=> root.ripple-control; toggled => { root.edited(); } }
+                            }
                         }
-                        Text {
-                            text: root.monitor-failed ? "Windows did not allow mouse monitoring." : "Move the mouse quickly to measure it. It sends reports only while moving, and fewer when moved slowly.";
-                            font-size: 12px;
-                            opacity: 0.65;
-                            wrap: word-wrap;
-                        }
-                        RateGraph {
-                            vertical-stretch: 1;
-                            rates: root.rates;
-                            line: root.rate-line;
-                            init => { root.graph-width = self.plot-width; root.graph-height = self.plot-height; }
-                            changed plot-width => { root.graph-width = self.plot-width; }
-                            changed plot-height => { root.graph-height = self.plot-height; }
-                        }
-                        HorizontalLayout {
-                            spacing: 8px;
-                            for name[i] in ["Left", "Right", "Middle", "Back", "Forward"]: Indicator { label: name; lit: root.pressed[i]; }
-                            Indicator { label: "Scroll up  " + root.scroll-up-count; lit: root.scroll-up-lit; }
-                            Indicator { label: "Scroll down  " + root.scroll-down-count; lit: root.scroll-down-lit; }
+                    }
+                    Tab {
+                        title: "Monitor";
+                        VerticalBox {
+                            spacing: 14px;
+                            HorizontalLayout {
+                                spacing: 16px;
+                                Reading { label: "Polling rate now"; value: root.rate-now; unit: "Hz"; }
+                                Reading { label: "10 s average"; value: root.rate-average; unit: "Hz"; }
+                                Reading { label: "Hand speed"; value: root.speed; unit: "cm/s"; }
+                                Reading { label: "Active DPI"; value: root.active-dpi; unit: ""; }
+                            }
+                            Text {
+                                text: root.monitor-failed ? "Windows did not allow mouse monitoring." : "Move the mouse quickly to measure it. It sends reports only while moving, and fewer when moved slowly.";
+                                font-size: 12px;
+                                opacity: 0.65;
+                                wrap: word-wrap;
+                            }
+                            RateGraph {
+                                vertical-stretch: 1;
+                                rates: root.rates;
+                                line: root.rate-line;
+                                init => { root.graph-width = self.plot-width; root.graph-height = self.plot-height; }
+                                changed plot-width => { root.graph-width = self.plot-width; }
+                                changed plot-height => { root.graph-height = self.plot-height; }
+                            }
+                            HorizontalLayout {
+                                spacing: 8px;
+                                for name[i] in ["Left", "Right", "Middle", "Back", "Forward"]: Indicator { label: name; lit: root.pressed[i]; }
+                                Indicator { label: "Scroll up  " + root.scroll-up-count; lit: root.scroll-up-lit; }
+                                Indicator { label: "Scroll down  " + root.scroll-down-count; lit: root.scroll-down-lit; }
+                            }
                         }
                     }
                 }
-            }
-            HorizontalLayout {
-                spacing: 8px;
-                Text {
-                    text: root.status;
-                    color: root.failed ? #d13438 : Palette.foreground;
-                    horizontal-stretch: 1;
-                    vertical-alignment: center;
-                    wrap: word-wrap;
+                Footer {
+                    status: root.status;
+                    failed: root.failed;
+                    can-revert: root.editable && root.dirty;
+                    can-apply: root.editable && root.dirty;
+                    revert => { root.revert(); }
+                    apply => { root.apply(); }
                 }
-                Button { text: "Revert"; enabled: root.editable && root.dirty; clicked => { root.revert(); } }
-                Button { text: "Apply"; primary: true; enabled: root.editable && root.dirty; clicked => { root.apply(); } }
             }
+            if root.device == 1: KeyboardPage { width: 100%; height: 100%; }
         }
     }
 }

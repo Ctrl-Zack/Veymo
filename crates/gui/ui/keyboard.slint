@@ -1,0 +1,132 @@
+import { Button, CheckBox, ComboBox, ScrollView, Slider, TabWidget, VerticalBox } from "std-widgets.slint";
+import { Footer, Setting } from "common.slint";
+
+export struct KeyRow {
+    from: int,
+    ctrl: bool, shift: bool, alt: bool, win: bool,
+    key: int,
+}
+
+export global Keyboard {
+    in property <bool> connected;
+    in property <bool> busy;
+    in property <bool> dirty;
+    in property <bool> valid: true;
+    in property <bool> failed;
+    in property <string> status;
+    in-out property <int> effect: -1;
+    in-out property <float> brightness: 4;
+    in-out property <float> speed: 2;
+    in-out property <[KeyRow]> rows;
+    in property <[string]> effect-names;
+    in property <[string]> from-names;
+    in property <[string]> send-names;
+    out property <bool> editable: root.connected && !root.busy;
+    callback edited();
+    callback add-row();
+    callback remove-row(int);
+    callback apply();
+    callback revert();
+}
+
+component Level inherits HorizontalLayout {
+    in property <bool> enabled;
+    in-out property <float> value;
+    callback edited();
+    spacing: 8px;
+    Slider {
+        horizontal-stretch: 1;
+        enabled: root.enabled;
+        minimum: 0;
+        maximum: 4;
+        step: 1;
+        value <=> root.value;
+        changed(value) => { root.edited(); }
+    }
+    Text { width: 12px; text: round(root.value); vertical-alignment: center; }
+}
+
+export component KeyboardPage inherits VerticalBox {
+    padding: 16px;
+    spacing: 12px;
+    TabWidget {
+        vertical-stretch: 1;
+        Tab {
+            title: "Keys";
+            VerticalBox {
+                spacing: 10px;
+                Text {
+                    text: "Make a key send another key, or a shortcut if you tick Ctrl, Shift, Alt or Win. Up to 12 of each. Fn cannot be changed. Applying replaces all keys and macros stored by the MONO 65 app.";
+                    font-size: 12px;
+                    opacity: 0.65;
+                    wrap: word-wrap;
+                }
+                ScrollView {
+                    vertical-stretch: 1;
+                    VerticalLayout {
+                        alignment: start;
+                        spacing: 8px;
+                        for row[i] in Keyboard.rows: HorizontalLayout {
+                            spacing: 6px;
+                            ComboBox {
+                                width: 120px;
+                                enabled: Keyboard.editable;
+                                model: Keyboard.from-names;
+                                current-index: row.from;
+                                selected => { row.from = self.current-index; Keyboard.edited(); }
+                            }
+                            Text { text: "sends"; vertical-alignment: center; font-size: 12px; opacity: 0.65; }
+                            CheckBox { text: "Ctrl"; enabled: Keyboard.editable; checked: row.ctrl; toggled => { row.ctrl = self.checked; Keyboard.edited(); } }
+                            CheckBox { text: "Shift"; enabled: Keyboard.editable; checked: row.shift; toggled => { row.shift = self.checked; Keyboard.edited(); } }
+                            CheckBox { text: "Alt"; enabled: Keyboard.editable; checked: row.alt; toggled => { row.alt = self.checked; Keyboard.edited(); } }
+                            CheckBox { text: "Win"; enabled: Keyboard.editable; checked: row.win; toggled => { row.win = self.checked; Keyboard.edited(); } }
+                            ComboBox {
+                                width: 120px;
+                                enabled: Keyboard.editable;
+                                model: Keyboard.send-names;
+                                current-index: row.key;
+                                selected => { row.key = self.current-index; Keyboard.edited(); }
+                            }
+                            Button { text: "Remove"; enabled: Keyboard.editable; clicked => { Keyboard.remove-row(i); } }
+                            Rectangle { }
+                        }
+                    }
+                }
+                HorizontalLayout {
+                    alignment: start;
+                    Button { text: "Change a key"; enabled: Keyboard.editable && Keyboard.rows.length < 24; clicked => { Keyboard.add-row(); } }
+                }
+            }
+        }
+        Tab {
+            title: "Lighting";
+            VerticalBox {
+                alignment: start;
+                spacing: 16px;
+                Setting {
+                    title: "Effect";
+                    hint: Keyboard.effect < 0 ? "Choose one to start. The keyboard cannot report its current effect." : "";
+                    ComboBox { enabled: Keyboard.editable; model: Keyboard.effect-names; current-index <=> Keyboard.effect; selected => { Keyboard.edited(); } }
+                }
+                Setting {
+                    title: "Brightness";
+                    hint: "0 turns the light off.";
+                    Level { enabled: Keyboard.editable && Keyboard.effect >= 0; value <=> Keyboard.brightness; edited => { Keyboard.edited(); } }
+                }
+                Setting {
+                    title: "Speed";
+                    hint: "Has no effect on Steady.";
+                    Level { enabled: Keyboard.editable && Keyboard.effect > 0; value <=> Keyboard.speed; edited => { Keyboard.edited(); } }
+                }
+            }
+        }
+    }
+    Footer {
+        status: Keyboard.status;
+        failed: Keyboard.failed;
+        can-revert: Keyboard.editable && Keyboard.dirty;
+        can-apply: Keyboard.editable && Keyboard.dirty && Keyboard.valid;
+        revert => { Keyboard.revert(); }
+        apply => { Keyboard.apply(); }
+    }
+}
