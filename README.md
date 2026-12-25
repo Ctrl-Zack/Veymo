@@ -10,7 +10,10 @@ A lightweight, native settings app for keyboards and mice. It replaces separate 
 - **Buttons:** mouse, media, browser and DPI actions, or any key combination
 - **Performance:** polling rate, debounce, sleep timers, angle snapping and ripple control
 - **Keyboard keys:** make a key send another key or a shortcut
+- **Keyboard macros:** record or build up to 30 steps per key, stored in the keyboard
 - **Keyboard lighting:** effect, brightness and speed
+- **Profiles:** save named sets of settings for each device on the PC, and apply one when needed
+- **Music sync:** the MONO 65 light follows the sound playing on the PC while the app is open
 - **Live monitor:** measured polling rate graph, hand speed, button presses and scroll wheel notches
 - **Device status:** battery level, charging state and connection type
 - **Command line:** read, change, back up and restore mouse settings with `km`
@@ -21,7 +24,7 @@ A lightweight, native settings app for keyboards and mice. It replaces separate 
 |---|---|---|
 | VortexSeries IGNIX F5V2 | USB cable | Working. DPI and polling rate writes verified on hardware; other settings still being tested |
 | VortexSeries IGNIX F5V2 | 2.4 GHz receiver | Connects and reads settings; writes not yet verified |
-| VortexSeries MONO 65 | USB cable | Key replacement and shortcuts verified on hardware; lighting still being tested |
+| VortexSeries MONO 65 | USB cable | Key replacement and shortcuts verified on hardware; lighting and macros still being tested |
 
 ## Resource use
 
@@ -85,10 +88,9 @@ Make a backup before changing anything for the first time.
 ## Roadmap
 
 1. Complete hardware testing of the IGNIX F5V2
-2. Complete hardware testing of the MONO 65, then macros
+2. Complete hardware testing of the MONO 65
 3. More device families, including VIA-compatible keyboards
 4. Linux and macOS support
-5. Macros stored on the device
 
 ## License
 

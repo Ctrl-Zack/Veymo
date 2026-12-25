@@ -1,13 +1,17 @@
 #![windows_subsystem = "windows"]
 
+mod files;
 mod graph;
 mod keyboard;
+mod mouse_text;
+mod profiles;
 mod scroll;
 mod worker;
 
 use drivers::bk_mouse::{self as bk, Action, Link, Settings};
 use slint::{ComponentHandle, Model, ModelRc, SharedString, VecModel};
 use graph::RateHistory;
+use profiles::Device;
 use scroll::ScrollActivity;
 use kmcore::monitor::{limit_mouse_updates, stop_raw_mouse_input, Monitor, Sample};
 use std::{cell::RefCell, rc::Rc, sync::mpsc};
@@ -126,6 +130,31 @@ fn stored() -> Option<Settings> {
     STORED.with_borrow(Clone::clone)
 }
 
+fn profile_from_page(ui: &MainWindow) -> Result<String, String> {
+    let current = stored().ok_or("Connect the mouse first.")?;
+    let wanted = collect(ui, &current, &keys());
+    if !wanted.buttons.contains(&Action::LEFT_CLICK) {
+        return Err("Keep one button as Left click before saving a profile.".into());
+    }
+    Ok(mouse_text::format(&wanted))
+}
+
+fn show_profile(ui: &MainWindow, settings: &str) -> bool {
+    let Some(current) = stored() else { return false };
+    let Some(wanted) = mouse_text::parse(settings, &current) else { return false };
+    show(ui, &wanted, &keys());
+    ui.set_dirty(collect(ui, &current, &keys()) != current);
+    true
+}
+
+fn is_on_mouse(settings: &str) -> bool {
+    let without_stage = |text: &str| -> Vec<String> {
+        let kept = text.lines().filter(|line| !line.starts_with(mouse_text::ACTIVE_STAGE));
+        kept.map(String::from).collect()
+    };
+    stored().is_some_and(|s| without_stage(&mouse_text::format(&s)) == without_stage(settings))
+}
+
 fn handle(ui: &MainWindow, update: Update, keys: &[(String, u8)]) {
     let accept = |s: Settings| {
         show(ui, &s, keys);
@@ -140,6 +169,7 @@ fn handle(ui: &MainWindow, update: Update, keys: &[(String, u8)]) {
         }
         Update::Loaded(link, s) => {
             accept(s);
+            profiles::select_matching(ui, Device::Mouse);
             ui.set_link(match link { Link::Usb => "USB cable", Link::Receiver => "2.4G wireless" }.into());
             ui.set_connected(true);
             status(ui, "Settings loaded from the mouse.", false);
@@ -236,7 +266,8 @@ fn main() -> Result<(), slint::PlatformError> {
     ui.set_key_action(KEY_ACTION as i32);
     status(&ui, "Looking for the mouse...", false);
 
-    keyboard::setup(&ui);
+    let keyboard = keyboard::setup(&ui);
+    profiles::setup(&ui);
 
     let (requests, inbox) = mpsc::channel();
     let weak = ui.as_weak();
@@ -282,6 +313,7 @@ fn main() -> Result<(), slint::PlatformError> {
         ui.on_revert(move || {
             if let (Some(ui), Some(s)) = (weak.upgrade(), stored()) {
                 show(&ui, &s, &keys);
+                profiles::select_matching(&ui, Device::Mouse);
                 status(&ui, "Changes discarded.", false);
             }
         });
@@ -319,5 +351,7 @@ fn main() -> Result<(), slint::PlatformError> {
         stop_raw_mouse_input();
         limit_mouse_updates(true);
     });
-    ui.run()
+    let result = ui.run();
+    keyboard.finish();
+    result
 }

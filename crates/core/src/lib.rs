@@ -1,4 +1,6 @@
 pub mod hid;
+#[cfg(windows)]
+pub mod loudness;
 pub mod monitor;
 
 use std::{fmt, time::Duration};

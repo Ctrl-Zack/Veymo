@@ -21,8 +21,12 @@ impl Transport for Recorder {
 }
 
 fn written(assignments: &[Assignment]) -> Packets {
+    written_with(assignments, &[])
+}
+
+fn written_with(assignments: &[Assignment], macros: &[Macro]) -> Packets {
     let mut keyboard = Keyboard::new(Recorder::default());
-    keyboard.write_keys(assignments).unwrap();
+    keyboard.write_keys(assignments, macros).unwrap();
     keyboard.io.0
 }
 
@@ -36,6 +40,15 @@ fn lighting_matches_the_recording() {
     assert_eq!(packet[..8], [7, 0xff, 0xff, 8, 4, 2, 0, 0]);
     assert!(lighting_packet(Lighting { effect: 19, brightness: 4, speed: 2 }).is_err());
     assert!(lighting_packet(Lighting { effect: 0, brightness: 5, speed: 2 }).is_err());
+}
+
+#[test]
+fn music_matches_the_recording() {
+    let mut keyboard = Keyboard::new(Recorder::default());
+    keyboard.write_music(MusicMode::One, 0).unwrap();
+    keyboard.write_music(MusicMode::Two, 200).unwrap();
+    assert_eq!(keyboard.io.0[0], padded(&[7, 0x23, 0x45, 0x67, 0x89, 1]));
+    assert_eq!(keyboard.io.0[1][5..8], [2, 200, 0]);
 }
 
 #[test]
@@ -68,19 +81,78 @@ fn shortcut_matches_the_packet_tried_on_hardware() {
     assert_eq!(packets[2..], written(&[])[2..]);
 }
 
+fn step(key: u8, release: bool, delay_ms: u16) -> Step {
+    Step { key, release, delay_ms }
+}
+
+fn tap(key: u8) -> Vec<Step> {
+    vec![step(key, false, 10), step(key, true, 10)]
+}
+
+fn macro_on(key: u8, steps: Vec<Step>) -> Macro {
+    Macro { key, repeat: 1, steps }
+}
+
 #[test]
 fn modifiers_are_released_in_reverse_order() {
-    let slot = shortcut_slot(&Assignment { key: CAPS_LOCK, modifiers: 3, sends: A });
-    assert_eq!(slot[4..], [0xe0, 1, 0xe1, 1, 4, 1, 4, 0x81, 0xe1, 0x81, 0xe0, 0x81]);
+    let m = shortcut_macro(&Assignment { key: CAPS_LOCK, modifiers: 3, sends: A });
+    let order: Vec<_> = m.steps.iter().map(|s| (s.key, s.release)).collect();
+    let pressed = [(0xe0, false), (0xe1, false), (A, false)];
+    assert_eq!(order[..3], pressed);
+    assert_eq!(order[3..], [(A, true), (0xe1, true), (0xe0, true)]);
+}
+
+#[test]
+fn a_shortcut_and_the_same_macro_are_stored_alike() {
+    let ctrl_a = vec![step(0xe0, false, 10), step(A, false, 10), step(A, true, 10), step(0xe0, true, 10)];
+    let shortcut = written(&[Assignment { key: CAPS_LOCK, modifiers: 1, sends: A }]);
+    assert_eq!(written_with(&[], &[macro_on(CAPS_LOCK, ctrl_a)]), shortcut);
+}
+
+#[test]
+fn macros_follow_shortcuts_in_their_own_slot() {
+    let shortcut = Assignment { key: CAPS_LOCK, modifiers: 1, sends: A };
+    let m = Macro { key: 0x29, repeat: 3, steps: tap(A) };
+    let packets = written_with(&[shortcut], &[m]);
+    let data: Vec<u8> = packets[1..17]
+        .iter()
+        .flat_map(|p| p.chunks(8).flat_map(|group| group[2..].to_vec()))
+        .collect();
+    assert_eq!(data[2], CAPS_LOCK);
+    assert_eq!(data[64..73], [0, 0, 0x29, 3, A, 0x01, A, 0x81, 0]);
+}
+
+#[test]
+fn delays_use_the_unit_that_fits() {
+    assert_eq!(timing(&step(A, false, 0)), 1);
+    assert_eq!(timing(&step(A, false, 310)), 31);
+    assert_eq!(timing(&step(A, true, 500)), 0x80 | 0x20 | 10);
+    assert_eq!(timing(&step(A, false, 9999)), 0x20 | 31);
+    assert_eq!([14, 15, 320, 330].map(supported_delay), [10, 20, 300, 350]);
+}
+
+#[test]
+fn macros_that_could_leave_a_key_stuck_are_refused() {
+    let check = |steps| check_keys(&[], &[macro_on(CAPS_LOCK, steps)]);
+    assert!(check(tap(A)).is_ok());
+    assert!(check(vec![]).is_err());
+    assert!(check(vec![step(A, false, 10)]).is_err());
+    assert!(check(vec![step(A, true, 10)]).is_err());
+    assert!(check([tap(A), vec![step(A, false, 10)]].concat()).is_err());
+    assert!(check((0..15).flat_map(|_| tap(A)).collect()).is_ok());
+    assert!(check((0..16).flat_map(|_| tap(A)).collect()).is_err());
 }
 
 #[test]
 fn bad_tables_are_refused() {
     let a = |key, modifiers| Assignment { key, modifiers, sends: A };
-    assert!(key_table(&[a(CAPS_LOCK, 0), a(CAPS_LOCK, 1)]).is_err());
-    assert!(key_table(&[a(0xff, 0)]).is_err());
+    assert!(check_keys(&[a(CAPS_LOCK, 0), a(CAPS_LOCK, 1)], &[]).is_err());
+    assert!(check_keys(&[a(CAPS_LOCK, 0)], &[macro_on(CAPS_LOCK, tap(A))]).is_err());
+    assert!(check_keys(&[a(0xff, 0)], &[]).is_err());
     let many = |modifiers| KEYS[..13].iter().map(|&k| a(k, modifiers)).collect::<Vec<_>>();
-    assert!(key_table(&many(0)).is_err());
-    assert!(key_table(&many(1)).is_err());
-    assert!(key_table(&many(0)[..12]).is_ok());
+    assert!(check_keys(&many(0), &[]).is_err());
+    assert!(check_keys(&many(1), &[]).is_err());
+    assert!(check_keys(&many(0)[..12], &[]).is_ok());
+    assert!(check_keys(&many(1)[..12], &[]).is_ok());
+    assert!(check_keys(&many(1)[..12], &[macro_on(0x04, tap(A))]).is_err());
 }

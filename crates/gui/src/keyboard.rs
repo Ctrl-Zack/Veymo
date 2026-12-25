@@ -1,17 +1,25 @@
+mod macros;
+mod music;
+mod recorder;
 mod store;
 
-use crate::{index, names, Keyboard, KeyRow, MainWindow};
-use drivers::mono65::{self, Assignment, Lighting};
-use kmcore::hid;
+use crate::{names, profiles::{self, Device}, Keyboard, KeyRow, MainWindow};
+use drivers::mono65::{self, Assignment, Lighting, Macro, MusicMode};
+use kmcore::{hid, Error};
+use music::Music;
 use slint::{ComponentHandle, Model, ModelRc, VecModel};
 use std::{
     cell::RefCell,
     rc::Rc,
-    sync::mpsc::{self, Receiver, RecvTimeoutError},
-    time::Duration,
+    sync::mpsc::{self, Receiver, RecvTimeoutError, Sender},
+    thread::JoinHandle,
+    time::{Duration, Instant},
 };
 
+const SENSITIVITIES: [f32; 5] = [0.5, 0.75, 1.0, 1.5, 2.5];
 const PRESENCE_CHECK: Duration = Duration::from_secs(3);
+const FACTORY_LIGHTING: Lighting = Lighting { effect: 0, brightness: 4, speed: 2 };
+const CAPS_LOCK: u8 = 0x39;
 const MODIFIER_KEYS: [(&str, u8); 7] = [
     ("Left Ctrl", 0xe0), ("Left Shift", 0xe1), ("Left Alt", 0xe2), ("Win", 0xe3),
     ("Right Ctrl", 0xe4), ("Right Shift", 0xe5), ("Right Alt", 0xe6),
@@ -21,9 +29,17 @@ const MODIFIER_KEYS: [(&str, u8); 7] = [
 struct Applied {
     lighting: Option<Lighting>,
     keys: Vec<Assignment>,
+    macros: Vec<Macro>,
+}
+
+enum Request {
+    Apply(Applied),
+    Music(Option<music::Options>),
+    Quit,
 }
 
 enum Update {
+    MusicStopped(String),
     Connected(bool),
     Finished(Applied, Result<(), String>),
 }
@@ -47,23 +63,51 @@ thread_local! {
     static APPLIED: RefCell<Applied> = RefCell::new(Applied::default());
 }
 
-fn worker(requests: Receiver<Applied>, mut applied: Applied, send: impl Fn(Update)) {
+fn worker(requests: Receiver<Request>, mut applied: Applied, send: impl Fn(Update)) {
     let mut api = hid::api().ok();
     let mut connected = None;
+    let mut next_check = Instant::now();
+    let mut music: Option<Music> = None;
     loop {
-        let now = api.as_mut().is_some_and(mono65::is_connected);
-        if connected != Some(now) {
-            connected = Some(now);
-            send(Update::Connected(now));
+        if Instant::now() >= next_check {
+            next_check = Instant::now() + PRESENCE_CHECK;
+            let now = api.as_mut().is_some_and(mono65::is_connected);
+            if connected != Some(now) {
+                connected = Some(now);
+                send(Update::Connected(now));
+            }
         }
-        match requests.recv_timeout(PRESENCE_CHECK) {
-            Ok(wanted) => {
+        if let Some(Err(e)) = music.as_mut().map(Music::tick) {
+            music = None;
+            send(Update::MusicStopped(e.to_string()));
+        }
+        let wait = if music.is_some() { music::TICK } else { next_check - Instant::now() };
+        match requests.recv_timeout(wait) {
+            Ok(Request::Apply(wanted)) => {
                 let result = apply(&wanted, &mut applied).map_err(|e| e.to_string());
                 send(Update::Finished(applied.clone(), result));
             }
+            Ok(Request::Music(Some(options))) => match &mut music {
+                Some(playing) => playing.options = options,
+                None => match Music::start(options) {
+                    Ok(started) => music = Some(started),
+                    Err(e) => send(Update::MusicStopped(e.to_string())),
+                },
+            },
+            Ok(Request::Music(None)) => stop_music(&mut music, &applied),
+            Ok(Request::Quit) | Err(RecvTimeoutError::Disconnected) => {
+                stop_music(&mut music, &applied);
+                return;
+            }
             Err(RecvTimeoutError::Timeout) => {}
-            Err(RecvTimeoutError::Disconnected) => return,
         }
+    }
+}
+
+fn stop_music(music: &mut Option<Music>, applied: &Applied) {
+    if music.take().is_some() {
+        let lighting = applied.lighting.unwrap_or(FACTORY_LIGHTING);
+        let _ = mono65::open().and_then(|mut keyboard| keyboard.write_lighting(lighting));
     }
 }
 
@@ -74,12 +118,21 @@ fn apply(wanted: &Applied, applied: &mut Applied) -> kmcore::Result<()> {
         applied.lighting = Some(lighting);
         store::save(applied)?;
     }
-    if wanted.keys != applied.keys {
-        keyboard.write_keys(&wanted.keys)?;
+    if (&wanted.keys, &wanted.macros) != (&applied.keys, &applied.macros) {
+        keyboard.write_keys(&wanted.keys, &wanted.macros)?;
         applied.keys.clone_from(&wanted.keys);
+        applied.macros.clone_from(&wanted.macros);
         store::save(applied)?;
     }
     Ok(())
+}
+
+fn position(list: &[(String, u8)], usage: u8) -> i32 {
+    list.iter().position(|k| k.1 == usage).unwrap_or(0) as i32
+}
+
+fn usage_at(list: &[(String, u8)], i: i32) -> u8 {
+    list.get(i as usize).map_or(0, |k| k.1)
 }
 
 fn show(page: &Keyboard, applied: &Applied, names: &Names) {
@@ -88,7 +141,6 @@ fn show(page: &Keyboard, applied: &Applied, names: &Names) {
         page.set_speed(l.speed.into());
     }
     page.set_effect(applied.lighting.map_or(-1, |l| l.effect.into()));
-    let position = |list: &[(String, u8)], usage| list.iter().position(|k| k.1 == usage).unwrap_or(0) as i32;
     let rows = applied.keys.iter().map(|a| KeyRow {
         from: position(&names.keys, a.key),
         ctrl: a.modifiers & 1 != 0,
@@ -98,23 +150,25 @@ fn show(page: &Keyboard, applied: &Applied, names: &Names) {
         key: position(&names.sends, a.sends),
     });
     page.set_rows(ModelRc::new(VecModel::from_iter(rows)));
+    macros::show(page, &applied.macros, names);
     page.set_dirty(false);
 }
 
 fn collect(page: &Keyboard, names: &Names) -> Applied {
     let bit = |on, value| if on { value } else { 0u8 };
-    let usage = |list: &[(String, u8)], i: i32| list.get(i as usize).map_or(0, |k| k.1);
     let assignment = |row: KeyRow| Assignment {
-        key: usage(&names.keys, row.from),
+        key: usage_at(&names.keys, row.from),
         modifiers: bit(row.ctrl, 1) | bit(row.shift, 2) | bit(row.alt, 4) | bit(row.win, 8),
-        sends: usage(&names.sends, row.key),
+        sends: usage_at(&names.sends, row.key),
     };
     let lighting = u8::try_from(page.get_effect()).ok().map(|effect| Lighting {
         effect,
         brightness: page.get_brightness().round() as u8,
         speed: page.get_speed().round() as u8,
     });
-    Applied { lighting, keys: page.get_rows().iter().map(assignment).collect() }
+    macros::sync(page, names);
+    let keys = page.get_rows().iter().map(assignment).collect();
+    Applied { lighting, keys, macros: macros::drafts() }
 }
 
 fn status(page: &Keyboard, text: &str, failed: bool) {
@@ -125,10 +179,14 @@ fn status(page: &Keyboard, text: &str, failed: bool) {
 fn check(page: &Keyboard, names: &Names) {
     let wanted = collect(page, names);
     let changed = APPLIED.with_borrow(|applied| *applied != wanted);
-    let problem = mono65::check_keys(&wanted.keys).err();
+    let problem = mono65::check_keys(&wanted.keys, &wanted.macros).err();
     page.set_dirty(changed);
     page.set_valid(problem.is_none());
     match problem {
+        Some(_) if wanted.macros.iter().any(|m| m.steps.is_empty()) => {
+            status(page, "Record the new macro, or add its keys by hand.", false);
+        }
+        Some(Error::Invalid(why)) => status(page, &format!("Not ready to apply: {why}."), true),
         Some(e) => status(page, &e.to_string(), true),
         None => status(page, if changed { "Unsaved changes." } else { "" }, false),
     }
@@ -140,6 +198,10 @@ fn handle(page: &Keyboard, update: Update, names: &Names) {
             page.set_connected(connected);
             let text = if connected { "Keyboard connected." } else { "Connect the keyboard with its USB cable." };
             status(page, text, false);
+        }
+        Update::MusicStopped(why) => {
+            page.set_music(false);
+            status(page, &format!("Music sync stopped: {why}."), true);
         }
         Update::Finished(applied, result) => {
             page.set_busy(false);
@@ -155,26 +217,69 @@ fn handle(page: &Keyboard, update: Update, names: &Names) {
     }
 }
 
-fn unused_key(rows: &[KeyRow], count: usize) -> i32 {
-    let caps_lock = index(&mono65::KEYS, &0x39);
-    let free = |i: &i32| rows.iter().all(|r| r.from != *i);
-    std::iter::once(caps_lock).chain(0..count as i32).find(free).unwrap_or(caps_lock)
+pub fn show_status(ui: &MainWindow, text: &str, failed: bool) {
+    status(&ui.global::<Keyboard>(), text, failed);
 }
 
-pub fn setup(ui: &MainWindow) {
+pub fn profile_from_page(ui: &MainWindow) -> Result<String, String> {
+    let wanted = collect(&ui.global::<Keyboard>(), &Names::new());
+    mono65::check_keys(&wanted.keys, &wanted.macros).map_err(|e| e.to_string())?;
+    Ok(store::format(&wanted))
+}
+
+pub fn show_profile(ui: &MainWindow, settings: &str) -> bool {
+    let (page, names) = (ui.global::<Keyboard>(), Names::new());
+    let wanted = store::parse(settings);
+    let usable = store::format(&wanted) == settings && mono65::check_keys(&wanted.keys, &wanted.macros).is_ok();
+    if usable {
+        show(&page, &wanted, &names);
+        check(&page, &names);
+    }
+    usable
+}
+
+pub fn is_on_keyboard(settings: &str) -> bool {
+    APPLIED.with_borrow(|applied| store::format(applied) == settings)
+}
+
+fn unused_key(used: &[u8]) -> u8 {
+    let mut candidates = std::iter::once(CAPS_LOCK).chain(mono65::KEYS);
+    candidates.find(|key| !used.contains(key)).unwrap_or(CAPS_LOCK)
+}
+
+pub struct Session {
+    requests: Sender<Request>,
+    worker: JoinHandle<()>,
+}
+
+impl Session {
+    pub fn finish(self) {
+        let _ = self.requests.send(Request::Quit);
+        let _ = self.worker.join();
+    }
+}
+
+fn music_options(page: &Keyboard) -> Option<music::Options> {
+    let mode = if page.get_music_mode() == 1 { MusicMode::Two } else { MusicMode::One };
+    let sensitivity = SENSITIVITIES[page.get_music_sensitivity().round().clamp(0.0, 4.0) as usize];
+    page.get_music().then_some(music::Options { mode, sensitivity })
+}
+
+pub fn setup(ui: &MainWindow) -> Session {
     let page = ui.global::<Keyboard>();
     let key_names = Rc::new(Names::new());
     let applied = store::load();
     page.set_effect_names(names(&mono65::EFFECTS, |e| e.to_string()));
     page.set_from_names(names(&key_names.keys, |k| k.0.clone()));
     page.set_send_names(names(&key_names.sends, |k| k.0.clone()));
+    macros::setup(ui, &key_names);
     show(&page, &applied, &key_names);
     APPLIED.set(applied.clone());
     status(&page, "Looking for the keyboard...", false);
 
     let (requests, inbox) = mpsc::channel();
     let weak = ui.as_weak();
-    std::thread::spawn(move || {
+    let worker = std::thread::spawn(move || {
         worker(inbox, applied, |update| {
             let _ = weak.upgrade_in_event_loop(move |ui| {
                 handle(&ui.global::<Keyboard>(), update, &Names::new());
@@ -193,16 +298,25 @@ pub fn setup(ui: &MainWindow) {
     page.on_edited(with_page(check));
     page.on_add_row(with_page(|page, names| {
         let mut rows: Vec<KeyRow> = page.get_rows().iter().collect();
-        let from = unused_key(&rows, names.keys.len());
+        let changed = rows.iter().map(|r| usage_at(&names.keys, r.from));
+        let used: Vec<u8> = changed.chain(macros::drafts().iter().map(|m| m.key)).collect();
+        let from = position(&names.keys, unused_key(&used));
         rows.push(KeyRow { from, ..Default::default() });
         page.set_rows(ModelRc::new(VecModel::from(rows)));
         check(page, names);
     }));
-    page.on_revert(with_page(|page, names| {
+    let revert = with_page(|page, names| {
         APPLIED.with_borrow(|applied| show(page, applied, names));
         page.set_valid(true);
         status(page, "Changes discarded.", false);
-    }));
+    });
+    let weak = ui.as_weak();
+    page.on_revert(move || {
+        revert();
+        if let Some(ui) = weak.upgrade() {
+            profiles::select_matching(&ui, Device::Keyboard);
+        }
+    });
     let (weak, names) = (ui.as_weak(), key_names.clone());
     page.on_remove_row(move |i| {
         let Some(ui) = weak.upgrade() else { return };
@@ -214,14 +328,24 @@ pub fn setup(ui: &MainWindow) {
         page.set_rows(ModelRc::new(VecModel::from(rows)));
         check(&page, &names);
     });
-    let weak = ui.as_weak();
+    let (weak, music_requests) = (ui.as_weak(), requests.clone());
+    page.on_music_changed(move || {
+        let Some(ui) = weak.upgrade() else { return };
+        let page = ui.global::<Keyboard>();
+        let options = music_options(&page);
+        let text = if options.is_some() { "Music sync is on while this app is open." } else { "Music sync is off." };
+        status(&page, text, false);
+        let _ = music_requests.send(Request::Music(options));
+    });
+    let (weak, apply_requests) = (ui.as_weak(), requests.clone());
     page.on_apply(move || {
         let Some(ui) = weak.upgrade() else { return };
         let page = ui.global::<Keyboard>();
         page.set_busy(true);
         status(&page, "Sending to the keyboard...", false);
-        let _ = requests.send(collect(&page, &key_names));
+        let _ = apply_requests.send(Request::Apply(collect(&page, &key_names)));
     });
+    Session { requests, worker }
 }
 
 #[cfg(test)]
@@ -235,9 +359,7 @@ mod tests {
 
     #[test]
     fn new_rows_start_with_an_unused_key() {
-        let first = unused_key(&[], 66);
-        assert_eq!(mono65::KEYS[first as usize], 0x39);
-        let row = KeyRow { from: first, ..Default::default() };
-        assert_ne!(unused_key(&[row], 66), first);
+        assert_eq!(unused_key(&[]), CAPS_LOCK);
+        assert_eq!(unused_key(&[CAPS_LOCK]), mono65::KEYS[0]);
     }
 }

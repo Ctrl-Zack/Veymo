@@ -1,11 +1,15 @@
-import { Button, CheckBox, ComboBox, ScrollView, Slider, TabWidget, VerticalBox } from "std-widgets.slint";
+import { Button, CheckBox, ComboBox, ScrollView, Slider, SpinBox, Switch, TabWidget, VerticalBox } from "std-widgets.slint";
 import { Footer, Setting } from "common.slint";
+import { ProfileBar, Profiles } from "profiles.slint";
 
 export struct KeyRow {
     from: int,
     ctrl: bool, shift: bool, alt: bool, win: bool,
     key: int,
 }
+
+export struct MacroRow { from: int, repeat: int }
+export struct StepRow { key: int, action: int, delay: int }
 
 export global Keyboard {
     in property <bool> connected;
@@ -18,10 +22,29 @@ export global Keyboard {
     in-out property <float> brightness: 4;
     in-out property <float> speed: 2;
     in-out property <[KeyRow]> rows;
+    in-out property <bool> music;
+    in-out property <int> music-mode;
+    in-out property <float> music-sensitivity: 2;
+    callback music-changed();
     in property <[string]> effect-names;
     in property <[string]> from-names;
     in property <[string]> send-names;
     out property <bool> editable: root.connected && !root.busy;
+    in property <[string]> macro-labels;
+    in property <[string]> action-names;
+    in property <int> max-steps: 30;
+    in-out property <int> open-macro: -1;
+    in-out property <[MacroRow]> macro-editor;
+    in-out property <[StepRow]> steps;
+    in-out property <bool> keep-timing;
+    in property <bool> recording;
+    callback select-macro(int);
+    callback add-macro();
+    callback remove-macro();
+    callback toggle-recording();
+    callback recorded(text: string, release: bool);
+    callback add-tap();
+    callback remove-step(int);
     callback edited();
     callback add-row();
     callback remove-row(int);
@@ -49,6 +72,13 @@ component Level inherits HorizontalLayout {
 export component KeyboardPage inherits VerticalBox {
     padding: 16px;
     spacing: 12px;
+    ProfileBar {
+        device: 1;
+        enabled: Keyboard.editable && !Keyboard.recording;
+        can-save: self.enabled && Keyboard.valid;
+        names: Profiles.keyboard-names;
+        open <=> Profiles.keyboard-open;
+    }
     TabWidget {
         vertical-stretch: 1;
         Tab {
@@ -56,7 +86,7 @@ export component KeyboardPage inherits VerticalBox {
             VerticalBox {
                 spacing: 10px;
                 Text {
-                    text: "Make a key send another key, or a shortcut if you tick Ctrl, Shift, Alt or Win. Up to 12 of each. Fn cannot be changed. Applying replaces all keys and macros stored by the MONO 65 app.";
+                    text: "Make a key send another key, or a shortcut if you tick Ctrl, Shift, Alt or Win. Up to 12 replaced keys, and 12 shortcuts and macros together. Fn cannot be changed. Applying replaces all keys and macros stored by the MONO 65 app.";
                     font-size: 12px;
                     opacity: 0.65;
                     wrap: word-wrap;
@@ -99,6 +129,118 @@ export component KeyboardPage inherits VerticalBox {
             }
         }
         Tab {
+            title: "Macros";
+            VerticalBox {
+                spacing: 10px;
+                Text {
+                    text: "A macro presses several keys when you press one. The keyboard stores it, so it works without this app.";
+                    font-size: 12px;
+                    opacity: 0.65;
+                    wrap: word-wrap;
+                }
+                HorizontalLayout {
+                    alignment: start;
+                    spacing: 6px;
+                    for label[i] in Keyboard.macro-labels: Button {
+                        text: label;
+                        primary: i == Keyboard.open-macro;
+                        clicked => { Keyboard.select-macro(i); }
+                    }
+                    Button { text: "New macro"; enabled: Keyboard.editable && Keyboard.macro-labels.length < 12; clicked => { Keyboard.add-macro(); } }
+                }
+                for macro in Keyboard.macro-editor: VerticalLayout {
+                    vertical-stretch: 1;
+                    spacing: 10px;
+                    HorizontalLayout {
+                        spacing: 8px;
+                        Text { text: "Runs on"; vertical-alignment: center; }
+                        ComboBox {
+                            width: 120px;
+                            enabled: Keyboard.editable && !Keyboard.recording;
+                            model: Keyboard.from-names;
+                            current-index: macro.from;
+                            selected => { macro.from = self.current-index; Keyboard.edited(); }
+                        }
+                        Text { text: "Times"; vertical-alignment: center; }
+                        SpinBox {
+                            width: 90px;
+                            enabled: Keyboard.editable && !Keyboard.recording;
+                            minimum: 1;
+                            maximum: 255;
+                            value: macro.repeat;
+                            edited(value) => { macro.repeat = value; Keyboard.edited(); }
+                        }
+                        Rectangle { }
+                        Button { text: "Delete macro"; enabled: Keyboard.editable; clicked => { Keyboard.remove-macro(); } }
+                    }
+                    HorizontalLayout {
+                        spacing: 8px;
+                        Button {
+                            text: Keyboard.recording ? "Stop" : "Record";
+                            primary: Keyboard.recording;
+                            enabled: Keyboard.editable;
+                            clicked => {
+                                Keyboard.toggle-recording();
+                                if Keyboard.recording { listener.focus(); }
+                            }
+                        }
+                        CheckBox { text: "Keep my timing"; enabled: Keyboard.editable && !Keyboard.recording; checked <=> Keyboard.keep-timing; }
+                        Rectangle { }
+                        Text { text: Keyboard.steps.length + " of " + Keyboard.max-steps + " steps"; vertical-alignment: center; font-size: 12px; opacity: 0.65; }
+                        Button { text: "Add a key"; enabled: Keyboard.editable && !Keyboard.recording && Keyboard.steps.length <= Keyboard.max-steps - 2; clicked => { Keyboard.add-tap(); } }
+                    }
+                    listener := FocusScope {
+                        height: 0px;
+                        enabled: Keyboard.recording;
+                        key-pressed(event) => {
+                            if !event.repeat { Keyboard.recorded(event.text, false); }
+                            accept
+                        }
+                        key-released(event) => { Keyboard.recorded(event.text, true); accept }
+                    }
+                    ScrollView {
+                        vertical-stretch: 1;
+                        VerticalLayout {
+                            alignment: start;
+                            spacing: 6px;
+                            for step[i] in Keyboard.steps: HorizontalLayout {
+                                spacing: 8px;
+                                Text { width: 22px; text: i + 1; vertical-alignment: center; font-size: 12px; opacity: 0.65; }
+                                ComboBox {
+                                    width: 105px;
+                                    enabled: Keyboard.editable && !Keyboard.recording;
+                                    model: Keyboard.action-names;
+                                    current-index: step.action;
+                                    selected => { step.action = self.current-index; Keyboard.edited(); }
+                                }
+                                ComboBox {
+                                    width: 130px;
+                                    enabled: Keyboard.editable && !Keyboard.recording;
+                                    model: Keyboard.send-names;
+                                    current-index: step.key;
+                                    selected => { step.key = self.current-index; Keyboard.edited(); }
+                                }
+                                Text { text: "then wait"; vertical-alignment: center; font-size: 12px; opacity: 0.65; }
+                                SpinBox {
+                                    width: 100px;
+                                    enabled: Keyboard.editable && !Keyboard.recording;
+                                    minimum: 10;
+                                    maximum: 1550;
+                                    step-size: 10;
+                                    value: step.delay;
+                                    edited(value) => { step.delay = value; Keyboard.edited(); }
+                                }
+                                Text { text: "ms"; vertical-alignment: center; font-size: 12px; opacity: 0.65; }
+                                Button { text: "Remove"; enabled: Keyboard.editable && !Keyboard.recording; clicked => { Keyboard.remove-step(i); } }
+                                Rectangle { }
+                            }
+                        }
+                    }
+                }
+                if Keyboard.macro-editor.length == 0: Rectangle { vertical-stretch: 1; }
+            }
+        }
+        Tab {
             title: "Lighting";
             VerticalBox {
                 alignment: start;
@@ -118,6 +260,20 @@ export component KeyboardPage inherits VerticalBox {
                     hint: "Has no effect on Steady.";
                     Level { enabled: Keyboard.editable && Keyboard.effect > 0; value <=> Keyboard.speed; edited => { Keyboard.edited(); } }
                 }
+                Setting {
+                    title: "Music sync";
+                    hint: "The light follows whatever this PC is playing, while this app is open. Starts at once, without Apply.";
+                    Switch { enabled: Keyboard.connected; checked <=> Keyboard.music; toggled => { Keyboard.music-changed(); } }
+                }
+                if Keyboard.music: Setting {
+                    title: "Music mode";
+                    ComboBox { enabled: Keyboard.connected; model: ["Mode 1", "Mode 2"]; current-index <=> Keyboard.music-mode; selected => { Keyboard.music-changed(); } }
+                }
+                if Keyboard.music: Setting {
+                    title: "Sensitivity";
+                    hint: "Raise this if the light is too dim.";
+                    Level { enabled: Keyboard.connected; value <=> Keyboard.music-sensitivity; edited => { Keyboard.music-changed(); } }
+                }
             }
         }
     }
@@ -125,7 +281,7 @@ export component KeyboardPage inherits VerticalBox {
         status: Keyboard.status;
         failed: Keyboard.failed;
         can-revert: Keyboard.editable && Keyboard.dirty;
-        can-apply: Keyboard.editable && Keyboard.dirty && Keyboard.valid;
+        can-apply: Keyboard.editable && Keyboard.dirty && Keyboard.valid && !Keyboard.recording;
         revert => { Keyboard.revert(); }
         apply => { Keyboard.apply(); }
     }

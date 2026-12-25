@@ -13,7 +13,13 @@ Facts gathered from a USB recording of the vendor app (version 1.0.3.6) and from
 
 `07 FF FF, effect, brightness, speed`, then zeros. Brightness and speed are 0 to 4.
 
-The effect is the `mode` in the vendor layout file minus one: 0 steady, 1 breathing, up to 18. Entry 19 is music mode, which this project does not use. There is no separate "off" entry, so brightness 0 is used. The keyboard has a single LED color, so there is no color setting.
+The effect is the `mode` in the vendor layout file minus one: 0 steady, 1 breathing, up to 18. Entry 19 is music mode, described below. There is no separate "off" entry, so brightness 0 is used. The keyboard has a single LED color, so there is no color setting.
+
+## Music lighting
+
+`07 23 45 67 89, mode, level`, then zeros, sent about every 40 ms while music mode is on. Mode is 1 or 2 and level is 0 to 255. Nothing else is sent to enter the mode.
+
+The packet and its timing are recorded for mode 1 at level 0. Mode 2 and higher levels come from reading the vendor app, which sends the size of a sound sample multiplied by a sensitivity setting. This project sends the PC's output peak instead, scaled to the loudest recent moment. Sending a normal lighting packet afterwards restores the stored effect.
 
 ## Key table
 
@@ -59,7 +65,6 @@ Example, Ctrl+A: `E0 01, 04 01, 04 81, E0 81`. Checked on a real keyboard: assig
 
 ## Do not send
 
-- `07 23 45 67 89`: live music lighting (recorded).
 - `07 12 34 56 78 FE`: live lighting mode (derived).
 - `BB AA 99 88 AA`: another path the app uses for some lighting entries, purpose unknown.
 - `07 EE DD` and `07 F0 AA`: accepted by the firmware but never seen from the vendor app. Their effect is unknown, and the first may enter update mode.

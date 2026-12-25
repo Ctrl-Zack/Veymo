@@ -1,8 +1,9 @@
 import { Button, CheckBox, ComboBox, GroupBox, HorizontalBox, Palette, Slider, SpinBox, Switch, TabWidget, VerticalBox } from "std-widgets.slint";
 import { DeviceCard, Footer, Setting } from "common.slint";
-import { Keyboard, KeyboardPage, KeyRow } from "keyboard.slint";
+import { Keyboard, KeyboardPage, KeyRow, MacroRow, StepRow } from "keyboard.slint";
+import { ProfileBar, Profiles } from "profiles.slint";
 
-export { Keyboard, KeyRow }
+export { Keyboard, KeyRow, MacroRow, Profiles, StepRow }
 
 export struct Stage { dpi: int }
 export struct ButtonRow {
@@ -245,6 +246,12 @@ export component MainWindow inherits Window {
                 height: 100%;
                 padding: 16px;
                 spacing: 12px;
+                ProfileBar {
+                    device: 0;
+                    enabled: root.editable;
+                    names: Profiles.mouse-names;
+                    open <=> Profiles.mouse-open;
+                }
                 tabs := TabWidget {
                     vertical-stretch: 1;
                     Tab {

@@ -1,30 +1,19 @@
 use super::Applied;
-use drivers::mono65::{Assignment, Lighting};
-use kmcore::{Error, Result};
-use std::{env, fs, path::PathBuf};
+use crate::files;
+use drivers::mono65::{Assignment, Lighting, Macro, Step};
+use kmcore::Result;
 
-fn path() -> Option<PathBuf> {
-    let base = env::var_os("APPDATA")
-        .or_else(|| env::var_os("XDG_CONFIG_HOME"))
-        .map(PathBuf::from)
-        .or_else(|| env::var_os("HOME").map(|home| PathBuf::from(home).join(".config")))?;
-    Some(base.join("keymouse").join("mono65.txt"))
-}
+const FILE: &str = "mono65.txt";
 
 pub fn load() -> Applied {
-    path().and_then(|p| fs::read_to_string(p).ok()).map_or_else(Applied::default, |text| parse(&text))
+    files::read(FILE).map_or_else(|_| Applied::default(), |text| parse(&text))
 }
 
 pub fn save(applied: &Applied) -> Result<()> {
-    let failed = |e: std::io::Error| Error::Io(format!("could not remember the settings: {e}"));
-    let path = path().ok_or_else(|| Error::Io("no folder to remember settings in".into()))?;
-    if let Some(folder) = path.parent() {
-        fs::create_dir_all(folder).map_err(failed)?;
-    }
-    fs::write(path, format(applied)).map_err(failed)
+    files::write(FILE, &format(applied))
 }
 
-fn format(applied: &Applied) -> String {
+pub fn format(applied: &Applied) -> String {
     let mut text = String::new();
     if let Some(l) = applied.lighting {
         text += &format!("lighting {} {} {}\n", l.effect, l.brightness, l.speed);
@@ -32,12 +21,32 @@ fn format(applied: &Applied) -> String {
     for a in &applied.keys {
         text += &format!("key {} {} {}\n", a.key, a.modifiers, a.sends);
     }
+    for m in &applied.macros {
+        text += &format!("macro {} {}", m.key, m.repeat);
+        for s in &m.steps {
+            text += &format!(" {}:{}:{}", if s.release { "up" } else { "down" }, s.key, s.delay_ms);
+        }
+        text.push('\n');
+    }
     text
 }
 
-fn parse(text: &str) -> Applied {
+fn parse_macro(line: &str) -> Option<Macro> {
+    let mut words = line.strip_prefix("macro ")?.split_whitespace();
+    let key = words.next()?.parse().ok()?;
+    let repeat = words.next()?.parse().ok()?;
+    let step = |word: &str| {
+        let (action, rest) = word.split_once(':')?;
+        let (key, delay) = rest.split_once(':')?;
+        Some(Step { key: key.parse().ok()?, release: action == "up", delay_ms: delay.parse().ok()? })
+    };
+    Some(Macro { key, repeat, steps: words.map(step).collect::<Option<_>>()? })
+}
+
+pub fn parse(text: &str) -> Applied {
     let mut applied = Applied::default();
     for line in text.lines() {
+        applied.macros.extend(parse_macro(line));
         let mut words = line.split_whitespace();
         let kind = words.next();
         let values: Vec<u8> = words.filter_map(|w| w.parse().ok()).collect();
@@ -63,8 +72,16 @@ mod tests {
         let applied = Applied {
             lighting: Some(Lighting { effect: 8, brightness: 4, speed: 2 }),
             keys: vec![Assignment { key: 0x39, modifiers: 1, sends: 4 }],
+            macros: vec![Macro {
+                key: 0x29,
+                repeat: 2,
+                steps: vec![
+                    Step { key: 4, release: false, delay_ms: 50 },
+                    Step { key: 4, release: true, delay_ms: 10 },
+                ],
+            }],
         };
         assert_eq!(parse(&format(&applied)), applied);
-        assert_eq!(parse("lighting 1 2\nnonsense\nkey 999 0 4"), Applied::default());
+        assert_eq!(parse("lighting 1 2\nnonsense\nkey 999 0 4\nmacro 4\nmacro 4 1 down:4"), Applied::default());
     }
 }

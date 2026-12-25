@@ -1,0 +1,55 @@
+import { Button, ComboBox, LineEdit } from "std-widgets.slint";
+
+export global Profiles {
+    in property <[string]> mouse-names;
+    in property <[string]> keyboard-names;
+    in-out property <int> mouse-open;
+    in-out property <int> keyboard-open;
+    callback open(device: int);
+    callback save(device: int);
+    callback delete(device: int);
+    callback create(device: int, name: string) -> bool;
+}
+
+export component ProfileBar inherits HorizontalLayout {
+    in property <int> device;
+    in property <bool> enabled;
+    in property <bool> can-save: root.enabled;
+    in property <[string]> names;
+    in-out property <int> open;
+    property <bool> confirming;
+    spacing: 6px;
+    changed open => { root.confirming = false; }
+
+    function create() {
+        if name.text != "" && Profiles.create(root.device, name.text) {
+            name.text = "";
+        }
+    }
+
+    Text { text: "Profile"; vertical-alignment: center; }
+    ComboBox {
+        width: 150px;
+        enabled: root.enabled;
+        model: root.names;
+        current-index <=> root.open;
+        selected => { root.confirming = false; Profiles.open(root.device); }
+    }
+    Button { text: "Update"; enabled: root.can-save && root.open > 0; clicked => { root.confirming = false; Profiles.save(root.device); } }
+    Button {
+        text: root.confirming ? "Really delete?" : "Delete";
+        enabled: root.enabled && root.open > 0;
+        clicked => {
+            if root.confirming { Profiles.delete(root.device); }
+            root.confirming = !root.confirming && root.open > 0;
+        }
+    }
+    Rectangle { }
+    name := LineEdit {
+        width: 140px;
+        enabled: root.enabled;
+        placeholder-text: "New profile name";
+        accepted => { if root.can-save { root.create(); } }
+    }
+    Button { text: "Save as new"; enabled: root.can-save && name.text != ""; clicked => { root.create(); } }
+}
