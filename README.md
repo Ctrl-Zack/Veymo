@@ -1,34 +1,66 @@
-# Veymo
+<div align="center">
+  <img src="crates/gui/ui/logo.png" alt="Veymo logo" width="128">
+  <h1>Veymo</h1>
+  <p><strong>A lightweight, native settings app for keyboards and mice.</strong></p>
 
-A lightweight, native settings app for keyboards and mice. It replaces separate vendor utilities with one small program that stores settings on the device and leaves nothing running when closed.
+  <a href="#roadmap"><img alt="Status: early development" src="https://img.shields.io/badge/status-early_development-orange"></a>
+  <a href="#building-from-source"><img alt="Platform: Windows" src="https://img.shields.io/badge/platform-Windows-0078D4"></a>
+  <a href="https://www.rust-lang.org"><img alt="Rust 1.85 or newer" src="https://img.shields.io/badge/Rust-1.85%2B-B7410E?logo=rust&logoColor=white"></a>
+  <a href="https://slint.dev"><img alt="User interface: Slint" src="https://img.shields.io/badge/UI-Slint-2379F4"></a>
+  <a href="LICENSE"><img alt="License: MIT" src="https://img.shields.io/badge/license-MIT-blue"></a>
+  <a href="#resource-use"><img alt="Memory: about 6 MB" src="https://img.shields.io/badge/memory-~6_MB-2EA44F"></a>
 
-> **Status: early development.** One mouse and one keyboard are tested on Windows. Four related mice and four related keyboards have untested support.
+  <p>
+    <a href="#features">Features</a> ·
+    <a href="#supported-devices">Supported devices</a> ·
+    <a href="#building-from-source">Build</a> ·
+    <a href="#usage">Usage</a> ·
+    <a href="#roadmap">Roadmap</a>
+  </p>
+
+  <img src="docs/images/screenshot.png" alt="Veymo showing the DPI stages of an IGNIX F5V2 mouse" width="760">
+</div>
+
+Veymo replaces separate vendor utilities with one small program. It stores settings on the device and leaves nothing running when closed.
+
+> [!NOTE]
+> Veymo is in early development. One mouse and one keyboard are tested on Windows. Four related mice and four related keyboards have untested support.
 
 ## Features
+
+### Mouse
 
 - **DPI:** up to six stages, from 50 to 30,000 in steps of 50
 - **Buttons:** mouse, media, browser and DPI actions, or any key combination
 - **Scroll wheel:** invert the scroll direction, stored in the mouse
 - **Performance:** polling rate, debounce, sleep timers, angle snapping and ripple control
-- **Keyboard keys:** make a key send another key or a shortcut
-- **Keyboard macros:** record or build up to 30 steps per key, stored in the keyboard
-- **Keyboard lighting:** effect, brightness and speed
-- **Profiles:** save named sets of settings for each device on the PC, and apply one when needed
-- **Music sync:** the MONO light follows the sound playing on the PC while the app is open
 - **Live monitor:** measured polling rate graph, hand speed, button presses and scroll wheel notches
+
+### Keyboard
+
+- **Keys:** make a key send another key or a shortcut
+- **Macros:** record or build up to 30 steps per key, stored in the keyboard
+- **Lighting:** effect, brightness and speed
+- **Music sync:** the MONO light follows the sound playing on the PC while the app is open
+
+### General
+
+- **Profiles:** save named sets of settings for each device on the PC, and apply one when needed
 - **Device detection:** shows the model that is connected, and names related devices that are not supported yet
 - **Device status:** battery level, charging state and connection type
 - **Command line:** read, change, back up and restore mouse settings with `km`
 
 ## Supported devices
 
+All of these are VortexSeries models.
+
 | Device | Connection | Status |
 |---|---|---|
-| VortexSeries IGNIX F5V2 | USB cable | Working. DPI, polling rate and scroll inversion verified on hardware; other settings still being tested |
-| VortexSeries IGNIX F5V2 | 2.4 GHz receiver | Connects and reads settings; writes not yet verified |
-| VortexSeries IGNIX F1V2, F3V2, F7V2, R1V2 | USB cable, 2.4 GHz receiver | Not tested on hardware. They use the same settings format as the F5V2 |
-| VortexSeries MONO 65 | USB cable | Key replacement and shortcuts verified on hardware; lighting and macros still being tested |
-| VortexSeries MONO 75, 80, 87, 100 | USB cable | Not tested on hardware. Their vendor apps build the same packets as the MONO 65 app |
+| IGNIX F5V2 | USB cable | Working. DPI, polling rate and scroll inversion verified on hardware; other settings still being tested |
+| IGNIX F5V2 | 2.4 GHz receiver | Connects and reads settings; writes not yet verified |
+| IGNIX F1V2, F3V2, F7V2, R1V2 | USB cable, 2.4 GHz receiver | Not tested on hardware. They use the same settings format as the F5V2 |
+| MONO 65 | USB cable | Key replacement and shortcuts verified on hardware; lighting and macros still being tested |
+| MONO 75, 80, 87, 100 | USB cable | Not tested on hardware. Their vendor apps build the same packets as the MONO 65 app |
 
 ## Resource use
 
@@ -65,7 +97,7 @@ cargo test
 
 Close the vendor's app first, connect the device, and start `veymo.exe`. Changes are sent only when you select **Apply**.
 
-Command line:
+### Command line
 
 ```sh
 km get                  # show current settings
@@ -75,7 +107,8 @@ km rate 1000            # set the polling rate in Hz
 km dpi 1 800            # set DPI stage 1 to 800
 ```
 
-Make a backup before changing anything for the first time. Restore a backup only to the model it came from.
+> [!TIP]
+> Make a backup before changing anything for the first time. Restore a backup only to the model it came from.
 
 ## Safety
 
@@ -93,7 +126,7 @@ Make a backup before changing anything for the first time. Restore a backup only
 | `crates/drivers` | Device protocols |
 | `crates/cli` | The `km` command-line tool |
 | `crates/gui` | Desktop app, built with [Slint](https://slint.dev) |
-| `docs/protocols` | Protocol documentation |
+| [`docs/protocols`](docs/protocols) | Protocol documentation |
 
 ## Roadmap
 
@@ -104,7 +137,11 @@ Make a backup before changing anything for the first time. Restore a backup only
 
 ## License
 
-No license has been chosen yet.
+Veymo is released under the [MIT License](LICENSE).
+
+The interface is built with [Slint](https://slint.dev), used under its [royalty-free license](https://github.com/slint-ui/slint/blob/master/LICENSES/LicenseRef-Slint-Royalty-free-2.0.md).
+
+<a href="https://slint.dev"><img alt="Made with Slint" src="https://raw.githubusercontent.com/slint-ui/slint/master/logo/MadeWithSlint-logo-whitebg.png" height="80"></a>
 
 ## Disclaimer
 
