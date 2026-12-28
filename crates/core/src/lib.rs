@@ -11,6 +11,7 @@ pub enum Error {
     Timeout(&'static str),
     Protocol(String),
     Invalid(String),
+    Unsupported(String),
     Rejected { report: u8, status: u8 },
     Mismatch { report: u8 },
 }
@@ -22,6 +23,7 @@ impl fmt::Display for Error {
             Error::Timeout(what) => write!(f, "timed out waiting for {what}"),
             Error::Protocol(e) => write!(f, "unexpected data from device: {e}"),
             Error::Invalid(e) => write!(f, "invalid setting: {e}"),
+            Error::Unsupported(name) => write!(f, "{name} is not supported yet"),
             Error::Rejected { report, status } => {
                 write!(f, "device rejected report {report:#04x} (status {status:#04x})")
             }

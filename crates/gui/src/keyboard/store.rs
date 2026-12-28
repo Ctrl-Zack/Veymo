@@ -1,16 +1,18 @@
 use super::Applied;
 use crate::files;
-use drivers::mono65::{Assignment, Lighting, Macro, Step};
+use drivers::mono65::{Assignment, Lighting, Macro, Model, Step};
 use kmcore::Result;
 
-const FILE: &str = "mono65.txt";
-
-pub fn load() -> Applied {
-    files::read(FILE).map_or_else(|_| Applied::default(), |text| parse(&text))
+fn file(model: Model) -> String {
+    format!("{}.txt", model.file_name())
 }
 
-pub fn save(applied: &Applied) -> Result<()> {
-    files::write(FILE, &format(applied))
+pub fn load(model: Model) -> Applied {
+    files::read(&file(model)).map_or_else(|_| Applied::default(), |text| parse(&text))
+}
+
+pub fn save(model: Model, applied: &Applied) -> Result<()> {
+    files::write(&file(model), &format(applied))
 }
 
 pub fn format(applied: &Applied) -> String {

@@ -1,4 +1,4 @@
-use drivers::mono65::{Keyboard, MusicMode};
+use drivers::mono65::{Keyboard, Model, MusicMode};
 use kmcore::{hid::Hid, loudness::Loudness, Result};
 use std::time::Duration;
 
@@ -20,8 +20,8 @@ pub struct Music {
 }
 
 impl Music {
-    pub fn start(options: Options) -> Result<Self> {
-        let keyboard = drivers::mono65::open()?;
+    pub fn start(model: Model, options: Options) -> Result<Self> {
+        let keyboard = drivers::mono65::open(model)?;
         Ok(Music { options, keyboard, loudness: Loudness::new()?, levels: Levels::default() })
     }
 

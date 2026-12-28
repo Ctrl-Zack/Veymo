@@ -1,10 +1,26 @@
-# BK mouse protocol (IGNIX F5V2)
+# BK mouse protocol (IGNIX V2 mice)
 
 Facts gathered from the vendor app's behaviour and log, then checked by reading a real F5V2 over USB. Writing reports `04` and `06` has been tried on hardware.
 
+## Models
+
+From the vendor app's product table. Only the F5V2 has been tried on hardware.
+
+| Model | Number | USB ID by cable | Side buttons in slots 3, 4 |
+|---|---|---|---|
+| F5V2 | 174 | `1D57:22AE` | back, forward |
+| F1V2 | 173 | `1D57:22AD` | back, forward |
+| F3V2 | 175 | `1D57:22AF` | back, forward |
+| F7V2 | 211 | `1D57:22D3` | back, forward |
+| R1V2 | 208 | `1D57:22D0` | forward, back |
+
+The vendor app handles these five the same way: same reports, DPI from 50 to 30,000, four polling rates, six stages, and scroll up and down in slots 16 and 17. The F1V2 also has action type 60 in slot 8 and its DPI button in slot 9. The meaning of type 60 is unknown and the app leaves both slots alone.
+
+The F7PRO V2 (168, `1D57:22A8`) is refused. It packs DPI, angle snapping and ripple control differently, goes up to 42,000 DPI, and has its default wheel slots the other way round.
+
 ## Interfaces
 
-- USB: `1D57:22AE` wired, `1D57:FA60` 2.4G receiver (shared by several models).
+- USB: one ID per model by cable, `1D57:FA60` for the 2.4G receiver, which all models share.
 - Settings: usage `000B:0000`, feature reports. Windows needs 64-byte buffers.
 - Events: usage `000A:0000`, input report `03`.
 
@@ -32,7 +48,7 @@ The vendor app offers no lighting controls for the F5V2, so whether modes, speed
 
 Light modes: 0 static, 1 breathing, 2 single color cycle, 3 rainbow cycle, 4 marquee, 5 flow, 6 APM, 7 off.
 
-Button slots: 0 left, 1 right, 2 middle, 3 back, 4 forward. Action types are in `bk_mouse.rs`. Slots 16 and 17 hold scroll up (9) and scroll down (10) on a real F5V2. The app inverts the wheel by swapping them; whether the mouse obeys this is not yet verified on hardware. Type 17 is a key: modifiers (Ctrl 1, Shift 2, Alt 4, Win 8), then HID usage.
+Button slots: 0 left, 1 right, 2 middle, 3 back, 4 forward. Action types are in `bk_mouse.rs`. Slots 16 and 17 hold scroll up (9) and scroll down (10) on a real F5V2. The app inverts the wheel by swapping them, which works on hardware. Type 17 is a key: modifiers (Ctrl 1, Shift 2, Alt 4, Win 8), then HID usage.
 
 ## Events
 

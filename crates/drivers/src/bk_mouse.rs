@@ -2,11 +2,11 @@ use kmcore::{Error, Result, Transport};
 use std::time::Duration;
 
 mod connect;
+mod models;
 mod settings;
-pub use connect::{open_f5v2, Link, F5V2_USB_IDS};
+pub use connect::{open, Link, USB_IDS};
+pub use models::*;
 pub use settings::Settings;
-
-pub const MODEL_F5V2: u8 = 174;
 
 pub const DPI: Report = Report { id: 0x04, len: 56, sum_at: Some(50) };
 pub const LIGHT: Report = Report { id: 0x05, len: 15, sum_at: Some(11) };
@@ -214,8 +214,7 @@ pub fn encode_rate(hz: u16, b: &mut Block) -> Result<()> {
     Ok(())
 }
 
-pub const BUTTON_SLOTS: [(&str, usize); 5] =
-    [("Left", 0), ("Right", 1), ("Middle", 2), ("Back", 3), ("Forward", 4)];
+pub const BUTTON_SLOTS: std::ops::Range<usize> = 0..5;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Action(pub [u8; 3]);
@@ -270,7 +269,7 @@ pub fn action(b: &Block, slot: usize) -> Action {
 }
 
 pub fn set_action(b: &mut Block, slot: usize, a: Action) -> Result<()> {
-    if !BUTTON_SLOTS.iter().any(|&(_, s)| s == slot) {
+    if !BUTTON_SLOTS.contains(&slot) {
         return Err(Error::Invalid(format!("button slot {slot}")));
     }
     let known = (a.0[0] == 17 && a.0[1] < 16 && a.0[2] != 0)
@@ -362,7 +361,7 @@ impl<T: Transport> Mouse<T> {
 
     pub fn write(&mut self, report: Report, profile: u8, mut block: Block) -> Result<Block> {
         if report.id == BUTTONS.id
-            && !BUTTON_SLOTS.iter().any(|&(_, s)| action(&block, s) == Action::LEFT_CLICK)
+            && !BUTTON_SLOTS.into_iter().any(|s| action(&block, s) == Action::LEFT_CLICK)
         {
             return Err(Error::Invalid("one button must stay left click".into()));
         }

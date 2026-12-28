@@ -1,10 +1,27 @@
-# MONO 65 protocol
+# MONO keyboard protocol
 
 Facts gathered from a USB recording of the vendor app (version 1.0.3.6) and from how that app builds its packets. **Recorded** means seen on the wire. **Derived** means read from the app's behaviour and not yet tried on a keyboard. **Tried on hardware** means sent by this project and confirmed by the owner.
 
+## Models
+
+Only the MONO 65 has been tried on hardware. The rest comes from the vendor's setup files for each model, compared with the MONO 65 app without running them.
+
+| Model | USB ID | Effect numbers | Keys that differ from the MONO 65 |
+|---|---|---|---|
+| MONO 65 | `1A2C:6180` | 0 to 18 | |
+| MONO 75 | `1A2C:6380` | 0, then 2 to 19 | adds F1 to F12, Insert, `` ` ``, End, right Ctrl |
+| MONO 80 | `1A2C:4568` | 0 to 18 | adds F1 to F12, Print Screen, Pause, `` ` ``, Insert, End; no Page Up or Page Down |
+| MONO 87 | `1A2C:6280` | 0, then 2 to 19 | adds F1 to F12, Print Screen, Scroll Lock, Pause, `` ` ``, Insert, End, Menu, right Ctrl |
+| MONO 100 | `1A2C:6480` | 0 to 18 | adds F1 to F12, Insert, Print Screen, Scroll Lock, Pause, `` ` `` and the number pad; no End |
+
+- The MONO 75 and 87 apps have exactly the same program code as the MONO 65 app.
+- The MONO 80 and 100 apps are later builds. The functions that build packets differ only in addresses and memory offsets.
+- The MONO 80 and 100 layouts give right Ctrl the code `E7`, which is normally the right Win key, so the app leaves that key out.
+- Unrelated keyboards share vendor ID `1A2C`, so every model except the MONO 65 must also have MONO in its USB product name. Other keyboards are shown with their USB ID and never written to.
+
 ## Interface
 
-- USB `1A2C:6180`, product name `MONO65`, settings on usage `FF01:0001`.
+- The MONO 65 has the USB product name `MONO65`. Settings are on usage `FF01:0001`.
 - Every command is a 64-byte report with ID `07`, sent as a control transfer (SET_REPORT).
 - The recording has no settings reads, so the app never asks the keyboard for its current state. No read command is known.
 - There is no checksum, and no reply was seen on the control channel.

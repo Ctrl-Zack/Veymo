@@ -1,11 +1,13 @@
 use kmcore::{
-    hid::{self, Hid, HidApi, Match},
+    hid::{self, Hid, HidApi, Interface, Match},
     Error, Result, Transport,
 };
 use std::time::Duration;
 
+mod models;
 #[cfg(test)]
 mod tests;
+pub use models::*;
 
 pub const EFFECTS: [&str; 19] = [
     "Steady", "Breathing", "Fade on key press", "Neon stream", "Streamer", "Flowing light",
@@ -19,15 +21,8 @@ pub const MAX_STEPS: usize = 30;
 pub const MIN_DELAY_MS: u16 = 10;
 pub const MAX_DELAY_MS: u16 = 1550;
 
-pub const KEYS: [u8; 66] = [
-    0x29, 0x1e, 0x1f, 0x20, 0x21, 0x22, 0x23, 0x24, 0x25, 0x26, 0x27, 0x2d, 0x2e, 0x2a, 0x4a,
-    0x2b, 0x14, 0x1a, 0x08, 0x15, 0x17, 0x1c, 0x18, 0x0c, 0x12, 0x13, 0x2f, 0x30, 0x31, 0x4c,
-    0x39, 0x04, 0x16, 0x07, 0x09, 0x0a, 0x0b, 0x0d, 0x0e, 0x0f, 0x33, 0x34, 0x28, 0x4b,
-    0xe1, 0x1d, 0x1b, 0x06, 0x19, 0x05, 0x11, 0x10, 0x36, 0x37, 0x38, 0xe5, 0x52, 0x4e,
-    0xe0, 0xe3, 0xe2, 0x2c, 0xe6, 0x50, 0x51, 0x4f,
-];
-
-const SETTINGS: Match = Match { vid: 0x1a2c, pid: 0x6180, usage_page: 0xff01, usage: 1 };
+const VENDOR: u16 = 0x1a2c;
+const KEYBOARD_USAGE: (u16, u16) = (1, 6);
 const PACKET: usize = 64;
 const MACRO_SLOT: usize = 64;
 const RELEASE: u8 = 0x80;
@@ -72,14 +67,49 @@ pub struct Macro {
 
 pub struct Keyboard<T> {
     io: T,
+    model: Model,
 }
 
-pub fn is_connected(api: &mut HidApi) -> bool {
-    hid::is_connected(api, SETTINGS)
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Detected {
+    pub name: String,
+    pub usb_id: String,
+    pub model: Option<Model>,
 }
 
-pub fn check_keys(assignments: &[Assignment], macros: &[Macro]) -> Result<()> {
-    key_table(assignments, macros).map(|_| ())
+pub fn detect(api: &mut HidApi) -> Option<Detected> {
+    choose(&hid::interfaces_from(api, VENDOR))
+}
+
+fn supported_model(i: &Interface) -> Option<Model> {
+    MODELS.into_iter().find(|m| i.id == settings(*m) && m.accepts_name(&i.product))
+}
+
+fn choose(interfaces: &[Interface]) -> Option<Detected> {
+    let is_keyboard = |i: &&Interface| (i.id.usage_page, i.id.usage) == KEYBOARD_USAGE;
+    let other = || interfaces.iter().find(is_keyboard).map(|i| (i, None));
+    let supported = interfaces.iter().find_map(|i| Some((i, Some(supported_model(i)?))));
+    let (found, model) = supported.or_else(other)?;
+    let usb_id = format!("{:04X}:{:04X}", found.id.vid, found.id.pid);
+    let name = match model {
+        Some(model) => model.name.into(),
+        None if found.product.is_empty() => format!("Keyboard {usb_id}"),
+        None => spaced(&found.product),
+    };
+    Some(Detected { name, usb_id, model })
+}
+
+fn spaced(product: &str) -> String {
+    let digits = product.trim_start_matches(|c: char| c.is_ascii_alphabetic());
+    let letters = &product[..product.len() - digits.len()];
+    if letters.is_empty() || digits.is_empty() || !digits.bytes().all(|b| b.is_ascii_digit()) {
+        return product.into();
+    }
+    format!("{letters} {digits}")
+}
+
+pub fn check_keys(model: Model, assignments: &[Assignment], macros: &[Macro]) -> Result<()> {
+    key_table(model, assignments, macros).map(|_| ())
 }
 
 pub fn supported_delay(ms: u16) -> u16 {
@@ -88,18 +118,22 @@ pub fn supported_delay(ms: u16) -> u16 {
     (ms + unit / 2) / unit * unit
 }
 
-pub fn open() -> Result<Keyboard<Hid>> {
+fn settings(model: Model) -> Match {
+    Match { vid: VENDOR, pid: model.usb_pid, usage_page: 0xff01, usage: 1 }
+}
+
+pub fn open(model: Model) -> Result<Keyboard<Hid>> {
     let api = hid::api()?;
-    Ok(Keyboard::new(Hid::open(&api, SETTINGS, SETTINGS)?))
+    Ok(Keyboard::new(Hid::open(&api, settings(model), settings(model))?, model))
 }
 
 impl<T: Transport> Keyboard<T> {
-    pub fn new(io: T) -> Self {
-        Keyboard { io }
+    pub fn new(io: T, model: Model) -> Self {
+        Keyboard { io, model }
     }
 
     pub fn write_lighting(&mut self, lighting: Lighting) -> Result<()> {
-        self.io.set_feature(&lighting_packet(lighting)?)
+        self.io.set_feature(&lighting_packet(self.model, lighting)?)
     }
 
     pub fn write_music(&mut self, mode: MusicMode, level: u8) -> Result<()> {
@@ -107,7 +141,7 @@ impl<T: Transport> Keyboard<T> {
     }
 
     pub fn write_keys(&mut self, assignments: &[Assignment], macros: &[Macro]) -> Result<()> {
-        let (actions, replacements) = key_table(assignments, macros)?;
+        let (actions, replacements) = key_table(self.model, assignments, macros)?;
         for packet in actions {
             self.io.set_feature(&packet)?;
             self.io.sleep(PACKET_GAP);
@@ -121,12 +155,12 @@ impl<T: Transport> Keyboard<T> {
     }
 }
 
-fn lighting_packet(l: Lighting) -> Result<[u8; PACKET]> {
+fn lighting_packet(model: Model, l: Lighting) -> Result<[u8; PACKET]> {
     let known = usize::from(l.effect) < EFFECTS.len();
     if !known || l.brightness > MAX_LEVEL || l.speed > MAX_LEVEL {
         return Err(Error::Invalid("lighting value out of range".into()));
     }
-    Ok(padded(&[7, 0xff, 0xff, l.effect, l.brightness, l.speed]))
+    Ok(padded(&[7, 0xff, 0xff, model.effect_code(l.effect), l.brightness, l.speed]))
 }
 
 fn padded(start: &[u8]) -> [u8; PACKET] {
@@ -141,10 +175,10 @@ fn invalid<T>(why: impl Into<String>) -> Result<T> {
     Err(Error::Invalid(why.into()))
 }
 
-fn check_trigger_keys(assignments: &[Assignment], macros: &[Macro]) -> Result<()> {
+fn check_trigger_keys(model: Model, assignments: &[Assignment], macros: &[Macro]) -> Result<()> {
     let mut seen = Vec::new();
     for key in assignments.iter().map(|a| a.key).chain(macros.iter().map(|m| m.key)) {
-        if !KEYS.contains(&key) {
+        if !model.keys().contains(&key) {
             return invalid("unknown key");
         }
         if seen.contains(&key) {
@@ -179,8 +213,8 @@ fn check_macro(m: &Macro) -> Result<()> {
     if held.is_empty() { Ok(()) } else { invalid("a macro never releases a key it presses") }
 }
 
-fn key_table(assignments: &[Assignment], macros: &[Macro]) -> Result<(Packets, Packets)> {
-    check_trigger_keys(assignments, macros)?;
+fn key_table(model: Model, assignments: &[Assignment], macros: &[Macro]) -> Result<(Packets, Packets)> {
+    check_trigger_keys(model, assignments, macros)?;
     macros.iter().try_for_each(check_macro)?;
     if assignments.iter().any(|a| a.sends < 4 || a.modifiers > 15) {
         return invalid("unknown key");

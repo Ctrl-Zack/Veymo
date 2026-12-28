@@ -28,9 +28,27 @@ pub fn is_present(api: &HidApi, m: Match) -> bool {
     find(api, m).is_some()
 }
 
-pub fn is_connected(api: &mut HidApi, m: Match) -> bool {
-    let refreshed = api.reset_devices().and_then(|()| api.add_devices(m.vid, m.pid));
-    refreshed.is_ok() && is_present(api, m)
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Interface {
+    pub id: Match,
+    pub product: String,
+}
+
+pub fn interfaces_from(api: &mut HidApi, vid: u16) -> Vec<Interface> {
+    const ANY_PRODUCT: u16 = 0;
+    if api.reset_devices().and_then(|()| api.add_devices(vid, ANY_PRODUCT)).is_err() {
+        return Vec::new();
+    }
+    let interface = |d: &hidapi::DeviceInfo| Interface {
+        id: Match {
+            vid: d.vendor_id(),
+            pid: d.product_id(),
+            usage_page: d.usage_page(),
+            usage: d.usage(),
+        },
+        product: d.product_string().unwrap_or_default().trim().into(),
+    };
+    api.device_list().filter(|d| d.vendor_id() == vid).map(interface).collect()
 }
 
 fn find(api: &HidApi, m: Match) -> Option<&hidapi::DeviceInfo> {

@@ -1,4 +1,4 @@
-use drivers::bk_mouse::{self as bk, Block, Dpi, Light, Mouse, Report};
+use drivers::bk_mouse::{self as bk, Block, Dpi, Light, Model, Mouse, Report};
 use kmcore::{Error, Result, Transport};
 
 const USAGE: &str = "\
@@ -22,12 +22,12 @@ fn main() {
 fn run(args: &[&str]) -> Result<()> {
     match args {
         ["get"] => {
-            let (link, mut mouse) = bk::open_f5v2()?;
-            println!("IGNIX F5V2 ({link:?})");
-            show(&mut mouse)
+            let (model, link, mut mouse) = bk::open()?;
+            println!("IGNIX {} ({link:?})", model.name);
+            show(model, &mut mouse)
         }
         ["backup"] => {
-            let (_, mut mouse) = bk::open_f5v2()?;
+            let (.., mut mouse) = bk::open()?;
             let profile = mouse.active_profile()?;
             for r in REPORTS {
                 let block = mouse.read(r, profile)?;
@@ -39,7 +39,7 @@ fn run(args: &[&str]) -> Result<()> {
         ["restore", file] => {
             let text = std::fs::read_to_string(file).map_err(|e| Error::Io(e.to_string()))?;
             let blocks = text.lines().map(parse_line).collect::<Result<Vec<_>>>()?;
-            let (_, mut mouse) = bk::open_f5v2()?;
+            let (.., mut mouse) = bk::open()?;
             for (r, profile, block) in blocks {
                 mouse.write(r, profile, block)?;
                 println!("restored report {:#04x}", r.id);
@@ -48,7 +48,7 @@ fn run(args: &[&str]) -> Result<()> {
         }
         ["rate", hz] => {
             let hz = number(hz)?;
-            let (_, mut mouse) = bk::open_f5v2()?;
+            let (.., mut mouse) = bk::open()?;
             let profile = mouse.active_profile()?;
             let mut b = mouse.read(bk::RATE, profile)?;
             bk::encode_rate(hz, &mut b)?;
@@ -58,7 +58,7 @@ fn run(args: &[&str]) -> Result<()> {
         }
         ["dpi", stage, value] => {
             let (stage, value) = (usize::from(number(stage)?), number(value)?);
-            let (_, mut mouse) = bk::open_f5v2()?;
+            let (.., mut mouse) = bk::open()?;
             let profile = mouse.active_profile()?;
             let mut b = mouse.read(bk::DPI, profile)?;
             let mut dpi = Dpi::decode(&b)?;
@@ -93,14 +93,14 @@ fn parse_line(line: &str) -> Result<(Report, u8, Block)> {
     Ok((report, profile, Block::parse(report, profile, &raw)?))
 }
 
-fn show<T: Transport>(mouse: &mut Mouse<T>) -> Result<()> {
+fn show<T: Transport>(model: Model, mouse: &mut Mouse<T>) -> Result<()> {
     let profile = mouse.active_profile()?;
     println!("profile:  {profile}");
     println!("rate:     {} Hz", bk::decode_rate(&mouse.read(bk::RATE, profile)?)?);
     println!("{:?}", Dpi::decode(&mouse.read(bk::DPI, profile)?)?);
     println!("{:?}", Light::decode(&mouse.read(bk::LIGHT, profile)?)?);
     let buttons = mouse.read(bk::BUTTONS, profile)?;
-    for (name, slot) in bk::BUTTON_SLOTS {
+    for (slot, name) in model.button_names().into_iter().enumerate() {
         let a = bk::action(&buttons, slot);
         let label = bk::ACTIONS.iter().find(|&&(_, t)| t == a.0[0]).map_or("Key / other", |x| x.0);
         println!("{name:<8} {label} {:?}", a.0);

@@ -73,10 +73,10 @@ impl Recorder {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use drivers::mono65::{check_keys, Macro};
+    use drivers::mono65::{check_keys, Macro, MONO65};
 
     fn is_valid(steps: Vec<Step>) -> bool {
-        check_keys(&[], &[Macro { key: 0x39, repeat: 1, steps }]).is_ok()
+        check_keys(MONO65, &[], &[Macro { key: 0x39, repeat: 1, steps }]).is_ok()
     }
 
     #[test]

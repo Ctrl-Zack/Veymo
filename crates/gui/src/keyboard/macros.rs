@@ -2,7 +2,7 @@ use super::{check, position, recorder, recorder::Recorder, status, unused_key, u
 use crate::{names, Keyboard, MacroRow, MainWindow, StepRow};
 use drivers::mono65::{supported_delay, Macro, Step, MAX_STEPS, MIN_DELAY_MS};
 use slint::{ComponentHandle, Model, ModelRc, VecModel};
-use std::{cell::RefCell, rc::Rc, time::Instant};
+use std::{cell::RefCell, time::Instant};
 
 thread_local! {
     static DRAFTS: RefCell<Vec<Macro>> = const { RefCell::new(Vec::new()) };
@@ -85,16 +85,16 @@ fn change_steps(page: &Keyboard, names: &Names, change: impl FnOnce(&mut Vec<Ste
     check(page, names);
 }
 
-pub fn setup(ui: &MainWindow, key_names: &Rc<Names>) {
+pub fn setup(ui: &MainWindow) {
     let page = ui.global::<Keyboard>();
     page.set_action_names(names(&["Press", "Release"], |a| a.to_string()));
     page.set_max_steps(MAX_STEPS as i32);
 
     let with = |action: fn(&Keyboard, &Names, i32)| {
-        let (weak, names) = (ui.as_weak(), key_names.clone());
+        let weak = ui.as_weak();
         move |i| {
             if let Some(ui) = weak.upgrade() {
-                action(&ui.global::<Keyboard>(), &names, i);
+                action(&ui.global::<Keyboard>(), &Names::new(), i);
             }
         }
     };
@@ -140,10 +140,10 @@ pub fn setup(ui: &MainWindow, key_names: &Rc<Names>) {
         }
     });
     page.on_toggle_recording(move || record(0));
-    let (weak, names) = (ui.as_weak(), key_names.clone());
+    let weak = ui.as_weak();
     page.on_recorded(move |text, release| {
         let (Some(ui), Some(key)) = (weak.upgrade(), recorder::usage(&text)) else { return };
-        let page = ui.global::<Keyboard>();
+        let (page, names) = (ui.global::<Keyboard>(), Names::new());
         let full = RECORDER.with_borrow_mut(|recorder| {
             let Some(recorder) = recorder else { return false };
             recorder.key(key, release, Instant::now());

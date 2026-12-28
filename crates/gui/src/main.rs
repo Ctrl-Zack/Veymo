@@ -8,13 +8,13 @@ mod profiles;
 mod scroll;
 mod worker;
 
-use drivers::bk_mouse::{self as bk, Action, Link, Settings};
+use drivers::bk_mouse::{self as bk, Action, Link, Model as Mouse, Settings};
 use slint::{ComponentHandle, Model, ModelRc, SharedString, VecModel};
 use graph::RateHistory;
 use profiles::Device;
 use scroll::ScrollActivity;
 use kmcore::monitor::{limit_mouse_updates, stop_raw_mouse_input, Monitor, Sample};
-use std::{cell::RefCell, rc::Rc, sync::mpsc};
+use std::{cell::{Cell, RefCell}, rc::Rc, sync::mpsc};
 use worker::Update;
 
 slint::include_modules!();
@@ -61,7 +61,7 @@ fn row(slot: usize, a: Action, keys: &[(String, u8)]) -> ButtonRow {
         _ => OTHER_ACTION,
     };
     ButtonRow {
-        name: bk::BUTTON_SLOTS[slot].0.into(),
+        name: mouse().button_names()[slot].into(),
         action: action as i32,
         ctrl: mods & 1 != 0,
         shift: mods & 2 != 0,
@@ -122,10 +122,15 @@ fn status(ui: &MainWindow, text: &str, failed: bool) {
 }
 
 thread_local! {
+    static MOUSE: Cell<Mouse> = const { Cell::new(bk::F5V2) };
     static STORED: RefCell<Option<Settings>> = const { RefCell::new(None) };
     static HISTORY: RefCell<RateHistory> = RefCell::new(RateHistory::default());
     static SCROLL: RefCell<ScrollActivity> = RefCell::new(ScrollActivity::default());
     static SHOWN: RefCell<Option<(Sample, Option<u16>)>> = const { RefCell::new(None) };
+}
+
+fn mouse() -> Mouse {
+    MOUSE.get()
 }
 
 fn stored() -> Option<Settings> {
@@ -159,13 +164,19 @@ fn handle(ui: &MainWindow, update: Update, keys: &[(String, u8)]) {
         STORED.set(Some(s));
     };
     match update {
-        Update::Disconnected(why) => {
+        Update::Missing(missing) => {
+            ui.set_mouse_name(missing.name.unwrap_or_else(|| "Mouse".into()).into());
+            ui.set_link(missing.state.into());
             ui.set_connected(false);
             ui.set_busy(false);
             ui.set_battery(-1);
-            status(ui, &why, false);
+            status(ui, &missing.why, false);
         }
-        Update::Loaded(link, s) => {
+        Update::Loaded(model, link, s) => {
+            if MOUSE.replace(model) != model {
+                profiles::load(ui, Device::Mouse);
+            }
+            ui.set_mouse_name(worker::name(model).into());
             accept(s);
             profiles::select_matching(ui, Device::Mouse);
             ui.set_link(match link { Link::Usb => "USB cable", Link::Receiver => "2.4G wireless" }.into());
@@ -337,7 +348,7 @@ fn main() -> Result<(), slint::PlatformError> {
                 SCROLL.set(ScrollActivity::default());
                 show_scroll(&ui, &ScrollActivity::default());
                 let weak = ui.as_weak();
-                let monitor = Monitor::start(&bk::F5V2_USB_IDS, move |sample| {
+                let monitor = Monitor::start(&bk::USB_IDS, move |sample| {
                     let _ = weak.upgrade_in_event_loop(move |ui| show_sample(&ui, sample));
                 });
                 ui.set_monitor_failed(monitor.is_err());

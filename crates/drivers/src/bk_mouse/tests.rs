@@ -25,7 +25,7 @@ impl Transport for &mut Fake {
                 self.stored.insert(r[0], r.to_vec());
             }
             let status = self.ack_status;
-            self.events.push_back(vec![3, MODEL_F5V2, 0x50, status, r[0]]);
+            self.events.push_back(vec![3, F5V2.id, 0x50, status, r[0]]);
         }
         Ok(())
     }
@@ -99,9 +99,9 @@ fn rate_codes() {
 #[test]
 fn events_from_the_vendor_log() {
     let battery = Event::Battery { percent: 100, charging: true };
-    assert_eq!(decode_event(&[3, 0xae, 0x41, 3, 0x64]), Some((MODEL_F5V2, battery)));
+    assert_eq!(decode_event(&[3, 0xae, 0x41, 3, 0x64]), Some((F5V2.id, battery)));
     let ack = Event::Ack { report: 4, status: 0 };
-    assert_eq!(decode_event(&[3, 0xae, 0x50, 0, 4]), Some((MODEL_F5V2, ack)));
+    assert_eq!(decode_event(&[3, 0xae, 0x50, 0, 4]), Some((F5V2.id, ack)));
     assert_eq!(decode_event(&[3, 0xae]), None);
 }
 
@@ -223,4 +223,33 @@ fn unknown_wheel_actions_survive_other_changes() {
     settings.buttons[4] = Action::key(1, 6);
     Mouse::new(&mut io).write_settings(&settings).unwrap();
     assert_eq!(io.stored[&8][51..57], [27, 0, 0, 10, 0, 0]);
+}
+
+#[test]
+fn the_receiver_reports_which_mouse_it_has() {
+    let identified = |id| {
+        let mut io = Fake::default();
+        io.events.push_back(vec![3, id, 0x40, 1, 80]);
+        connect::identify(&mut &mut io)
+    };
+    for model in MODELS {
+        assert_eq!(identified(model.id), Ok(model));
+    }
+    assert_eq!(identified(168), Err(Error::Unsupported("IGNIX F7PRO V2".into())));
+    assert_eq!(identified(9), Err(Error::Unsupported("Mouse model 9".into())));
+}
+
+#[test]
+fn every_model_has_its_own_ids() {
+    for (i, a) in MODELS.iter().enumerate() {
+        assert_eq!(USB_IDS[i], (0x1d57, a.usb_pid));
+        assert!(MODELS[i + 1..].iter().all(|b| a.id != b.id && a.usb_pid != b.usb_pid && a.name != b.name));
+    }
+    assert_eq!(USB_IDS[MODELS.len()], (0x1d57, 0xfa60));
+}
+
+#[test]
+fn side_button_names_follow_the_model() {
+    assert_eq!(F5V2.button_names()[3..], ["Back", "Forward"]);
+    assert_eq!(R1V2.button_names()[3..], ["Forward", "Back"]);
 }

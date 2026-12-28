@@ -25,7 +25,7 @@ fn written(assignments: &[Assignment]) -> Packets {
 }
 
 fn written_with(assignments: &[Assignment], macros: &[Macro]) -> Packets {
-    let mut keyboard = Keyboard::new(Recorder::default());
+    let mut keyboard = Keyboard::new(Recorder::default(), MONO65);
     keyboard.write_keys(assignments, macros).unwrap();
     keyboard.io.0
 }
@@ -36,15 +36,15 @@ fn repeated(group: [u8; 2]) -> [u8; PACKET] {
 
 #[test]
 fn lighting_matches_the_recording() {
-    let packet = lighting_packet(Lighting { effect: 8, brightness: 4, speed: 2 }).unwrap();
+    let packet = lighting_packet(MONO65, Lighting { effect: 8, brightness: 4, speed: 2 }).unwrap();
     assert_eq!(packet[..8], [7, 0xff, 0xff, 8, 4, 2, 0, 0]);
-    assert!(lighting_packet(Lighting { effect: 19, brightness: 4, speed: 2 }).is_err());
-    assert!(lighting_packet(Lighting { effect: 0, brightness: 5, speed: 2 }).is_err());
+    assert!(lighting_packet(MONO65, Lighting { effect: 19, brightness: 4, speed: 2 }).is_err());
+    assert!(lighting_packet(MONO65, Lighting { effect: 0, brightness: 5, speed: 2 }).is_err());
 }
 
 #[test]
 fn music_matches_the_recording() {
-    let mut keyboard = Keyboard::new(Recorder::default());
+    let mut keyboard = Keyboard::new(Recorder::default(), MONO65);
     keyboard.write_music(MusicMode::One, 0).unwrap();
     keyboard.write_music(MusicMode::Two, 200).unwrap();
     assert_eq!(keyboard.io.0[0], padded(&[7, 0x23, 0x45, 0x67, 0x89, 1]));
@@ -133,7 +133,7 @@ fn delays_use_the_unit_that_fits() {
 
 #[test]
 fn macros_that_could_leave_a_key_stuck_are_refused() {
-    let check = |steps| check_keys(&[], &[macro_on(CAPS_LOCK, steps)]);
+    let check = |steps| check_keys(MONO65, &[], &[macro_on(CAPS_LOCK, steps)]);
     assert!(check(tap(A)).is_ok());
     assert!(check(vec![]).is_err());
     assert!(check(vec![step(A, false, 10)]).is_err());
@@ -146,13 +146,75 @@ fn macros_that_could_leave_a_key_stuck_are_refused() {
 #[test]
 fn bad_tables_are_refused() {
     let a = |key, modifiers| Assignment { key, modifiers, sends: A };
-    assert!(check_keys(&[a(CAPS_LOCK, 0), a(CAPS_LOCK, 1)], &[]).is_err());
-    assert!(check_keys(&[a(CAPS_LOCK, 0)], &[macro_on(CAPS_LOCK, tap(A))]).is_err());
-    assert!(check_keys(&[a(0xff, 0)], &[]).is_err());
-    let many = |modifiers| KEYS[..13].iter().map(|&k| a(k, modifiers)).collect::<Vec<_>>();
-    assert!(check_keys(&many(0), &[]).is_err());
-    assert!(check_keys(&many(1), &[]).is_err());
-    assert!(check_keys(&many(0)[..12], &[]).is_ok());
-    assert!(check_keys(&many(1)[..12], &[]).is_ok());
-    assert!(check_keys(&many(1)[..12], &[macro_on(0x04, tap(A))]).is_err());
+    assert!(check_keys(MONO65, &[a(CAPS_LOCK, 0), a(CAPS_LOCK, 1)], &[]).is_err());
+    assert!(check_keys(MONO65, &[a(CAPS_LOCK, 0)], &[macro_on(CAPS_LOCK, tap(A))]).is_err());
+    assert!(check_keys(MONO65, &[a(0xff, 0)], &[]).is_err());
+    let many = |modifiers| MONO65.keys()[..13].iter().map(|&k| a(k, modifiers)).collect::<Vec<_>>();
+    assert!(check_keys(MONO65, &many(0), &[]).is_err());
+    assert!(check_keys(MONO65, &many(1), &[]).is_err());
+    assert!(check_keys(MONO65, &many(0)[..12], &[]).is_ok());
+    assert!(check_keys(MONO65, &many(1)[..12], &[]).is_ok());
+    assert!(check_keys(MONO65, &many(1)[..12], &[macro_on(0x04, tap(A))]).is_err());
+}
+
+fn interface(pid: u16, usage_page: u16, usage: u16, product: &str) -> Interface {
+    Interface { id: Match { vid: 0x1a2c, pid, usage_page, usage }, product: product.into() }
+}
+
+fn plugged_in(pid: u16, product: &str) -> Detected {
+    choose(&[interface(pid, 1, 6, product), interface(pid, 0xff01, 1, product)]).unwrap()
+}
+
+#[test]
+fn every_mono_keyboard_is_recognised() {
+    assert_eq!(choose(&[]), None);
+    for model in MODELS {
+        let found = plugged_in(model.usb_pid, &model.name.replace(' ', ""));
+        assert_eq!((found.name.as_str(), found.model), (model.name, Some(model)));
+    }
+    assert_eq!(plugged_in(0x6180, "").model, Some(MONO65));
+}
+
+#[test]
+fn unrelated_keyboards_are_named_but_never_supported() {
+    let shown = |pid, product| {
+        let found = plugged_in(pid, product);
+        assert_eq!(found.model, None);
+        found.name
+    };
+    assert_eq!(shown(0x1234, "MONO99"), "MONO 99");
+    assert_eq!(shown(0x4568, "USB Keyboard"), "USB Keyboard");
+    assert_eq!(shown(0x4568, ""), "Keyboard 1A2C:4568");
+    assert_eq!(choose(&[interface(0x1234, 1, 2, "Mouse")]), None);
+}
+
+#[test]
+fn a_supported_keyboard_wins_over_another_one() {
+    let both = [interface(0x1234, 1, 6, "Other"), interface(0x6180, 0xff01, 1, "MONO65")];
+    assert_eq!(choose(&both).unwrap().model, Some(MONO65));
+}
+
+#[test]
+fn each_model_has_the_keys_from_its_layout() {
+    assert_eq!(MODELS.map(|m| m.keys().len()), [66, 82, 81, 86, 100]);
+    for model in MODELS {
+        let mut keys = model.keys();
+        keys.sort();
+        keys.dedup();
+        assert_eq!(keys.len(), model.keys().len());
+    }
+    let f1 = [Assignment { key: 0x3a, modifiers: 0, sends: 4 }];
+    assert!(check_keys(MONO65, &f1, &[]).is_err());
+    assert!(check_keys(MONO75, &f1, &[]).is_ok());
+}
+
+#[test]
+fn effects_use_the_numbers_of_each_model() {
+    let code = |model, effect| lighting_packet(model, Lighting { effect, brightness: 4, speed: 2 }).unwrap()[3];
+    for model in [MONO65, MONO80, MONO100] {
+        assert_eq!([0, 1, 18].map(|e| code(model, e)), [0, 1, 18]);
+    }
+    for model in [MONO75, MONO87] {
+        assert_eq!([0, 1, 18].map(|e| code(model, e)), [0, 2, 19]);
+    }
 }

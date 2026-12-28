@@ -164,7 +164,8 @@ export component MainWindow inherits Window {
     in property <bool> dirty;
     in property <bool> failed;
     in property <string> status;
-    in property <string> link;
+    in property <string> link: "Looking...";
+    in property <string> mouse-name: "Mouse";
     in property <int> battery: -1;
     in property <bool> charging;
 
@@ -224,15 +225,15 @@ export component MainWindow inherits Window {
                 spacing: 10px;
                 Text { text: "DEVICES"; font-size: 11px; opacity: 0.6; }
                 DeviceCard {
-                    name: "IGNIX F5V2";
-                    connection: root.connected ? root.link : "Not connected";
+                    name: root.mouse-name;
+                    connection: root.link;
                     detail: root.connected && root.battery >= 0 ? "Battery " + root.battery + "%" + (root.charging ? ", charging" : "") : "";
                     selected: root.device == 0;
                     clicked => { root.device = 0; }
                 }
                 DeviceCard {
-                    name: "MONO 65";
-                    connection: Keyboard.connected ? "USB cable" : "Not connected";
+                    name: Keyboard.name;
+                    connection: Keyboard.link;
                     selected: root.device == 1;
                     clicked => { root.device = 1; }
                 }

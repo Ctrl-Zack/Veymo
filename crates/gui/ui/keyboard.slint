@@ -13,6 +13,8 @@ export struct StepRow { key: int, action: int, delay: int }
 
 export global Keyboard {
     in property <bool> connected;
+    in property <string> name: "Keyboard";
+    in property <string> link: "Looking...";
     in property <bool> busy;
     in property <bool> dirty;
     in property <bool> valid: true;
@@ -86,7 +88,7 @@ export component KeyboardPage inherits VerticalBox {
             VerticalBox {
                 spacing: 10px;
                 Text {
-                    text: "Make a key send another key, or a shortcut if you tick Ctrl, Shift, Alt or Win. Up to 12 replaced keys, and 12 shortcuts and macros together. Fn cannot be changed. Applying replaces all keys and macros stored by the MONO 65 app.";
+                    text: "Make a key send another key, or a shortcut if you tick Ctrl, Shift, Alt or Win. Up to 12 replaced keys, and 12 shortcuts and macros together. Fn cannot be changed. Applying replaces all keys and macros stored by the VortexSeries app.";
                     font-size: 12px;
                     opacity: 0.65;
                     wrap: word-wrap;

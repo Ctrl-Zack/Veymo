@@ -16,10 +16,10 @@ impl Device {
         if i == 0 { Device::Mouse } else { Device::Keyboard }
     }
 
-    fn file(self) -> &'static str {
+    fn file(self) -> String {
         match self {
-            Device::Mouse => "ignix-f5v2-profiles.txt",
-            Device::Keyboard => "mono65-profiles.txt",
+            Device::Mouse => format!("ignix-{}-profiles.txt", crate::mouse().name.to_lowercase()),
+            Device::Keyboard => format!("{}-profiles.txt", keyboard::model().file_name()),
         }
     }
 
@@ -96,13 +96,13 @@ pub fn select_matching(ui: &MainWindow, device: Device) {
 }
 
 fn change<T>(device: Device, edit: impl FnOnce(&mut List) -> Result<T, String>) -> Result<T, String> {
-    let on_disk = files::read(device.file()).map_err(|e| e.to_string())?;
+    let on_disk = files::read(&device.file()).map_err(|e| e.to_string())?;
     let mut list = List::parse(&on_disk);
     if with_list(device, |shown| *shown != list) {
         return Err("Another window changed the profiles. Reopen this app and try again.".into());
     }
     let result = edit(&mut list)?;
-    files::write(device.file(), &list.format()).map_err(|e| e.to_string())?;
+    files::write(&device.file(), &list.format()).map_err(|e| e.to_string())?;
     LISTS.with_borrow_mut(|lists| lists[device as usize] = list);
     Ok(result)
 }
@@ -170,13 +170,19 @@ fn delete(ui: &MainWindow, device: Device) {
     }
 }
 
+pub fn load(ui: &MainWindow, device: Device) {
+    let text = files::read(&device.file()).unwrap_or_else(|e| {
+        device.status(ui, &e.to_string(), true);
+        String::new()
+    });
+    LISTS.with_borrow_mut(|lists| lists[device as usize] = List::parse(&text));
+    select(ui, device, None);
+    show_names(ui, device);
+}
+
 pub fn setup(ui: &MainWindow) {
     for device in [Device::Mouse, Device::Keyboard] {
-        match files::read(device.file()) {
-            Ok(text) => LISTS.with_borrow_mut(|lists| lists[device as usize] = List::parse(&text)),
-            Err(e) => device.status(ui, &e.to_string(), true),
-        }
-        show_names(ui, device);
+        load(ui, device);
     }
     select_matching(ui, Device::Keyboard);
 
