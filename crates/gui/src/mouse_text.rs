@@ -1,10 +1,8 @@
 use drivers::bk_mouse::{Action, Settings};
 
-pub const ACTIVE_STAGE: &str = "stage ";
-
 pub fn format(s: &Settings) -> String {
     let numbers = |values: &[u16]| values.iter().map(u16::to_string).collect::<Vec<_>>().join(" ");
-    let mut text = format!("dpi {}\n{ACTIVE_STAGE}{}\n", numbers(&s.dpi.stages), s.dpi.active + 1);
+    let mut text = format!("dpi {}\nstage {}\n", numbers(&s.dpi.stages), s.dpi.active + 1);
     let single = [
         ("angle", s.dpi.angle_snapping.into()),
         ("ripple", s.dpi.ripple_control.into()),
@@ -12,6 +10,7 @@ pub fn format(s: &Settings) -> String {
         ("debounce", s.light.debounce_ms.into()),
         ("light-sleep", s.light.light_sleep_half_min.into()),
         ("deep-sleep", s.light.deep_sleep_min.into()),
+        ("invert-scroll", s.invert_scroll.into()),
     ];
     for (name, value) in single {
         text += &format!("{name} {value}\n");
@@ -39,6 +38,7 @@ pub fn parse(text: &str, current: &Settings) -> Option<Settings> {
             "debounce" => s.light.debounce_ms = first.try_into().ok()?,
             "light-sleep" => s.light.light_sleep_half_min = first.try_into().ok()?,
             "deep-sleep" => s.light.deep_sleep_min = first.try_into().ok()?,
+            "invert-scroll" => s.invert_scroll = first != 0,
             "button" => {
                 let bytes = values.into_iter().map(|v| v.try_into().ok()).collect::<Option<Vec<u8>>>()?;
                 buttons.push(Action(bytes.try_into().ok()?));
@@ -48,6 +48,13 @@ pub fn parse(text: &str, current: &Settings) -> Option<Settings> {
     }
     s.buttons = buttons.try_into().ok()?;
     (s.dpi.active < s.dpi.stages.len()).then_some(s)
+}
+
+pub fn matches(text: &str, current: &Settings) -> bool {
+    parse(text, current).is_some_and(|mut s| {
+        s.dpi.active = current.dpi.active;
+        s == *current
+    })
 }
 
 #[cfg(test)]
@@ -69,6 +76,7 @@ mod tests {
             },
             rate_hz: 1000,
             buttons: [2, 3, 4, 5, 6].map(|kind| Action([kind, 0, 0])),
+            invert_scroll: true,
         }
     }
 
@@ -81,6 +89,7 @@ mod tests {
         other.rate_hz = 125;
         other.light.debounce_ms = 20;
         other.buttons[4] = Action::key(1, 6);
+        other.invert_scroll = false;
         assert_eq!(parse(&format(&saved), &other), Some(saved));
     }
 
@@ -89,6 +98,14 @@ mod tests {
         let mut current = settings();
         current.light.color = [9, 9, 9];
         assert_eq!(parse(&format(&settings()), &current).unwrap().light.color, [9, 9, 9]);
+    }
+
+    #[test]
+    fn profiles_from_before_scroll_inversion_still_open_and_match() {
+        let old = format(&settings()).replace("invert-scroll 1\n", "");
+        assert_eq!(parse(&old, &settings()), Some(settings()));
+        assert!(matches(&old.replace("stage 2", "stage 1"), &settings()));
+        assert!(!matches(&old.replace("rate 1000", "rate 500"), &settings()));
     }
 
     #[test]

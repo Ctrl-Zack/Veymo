@@ -177,6 +177,7 @@ export component MainWindow inherits Window {
     in-out property <bool> angle-snapping;
     in-out property <bool> ripple-control;
     in-out property <[ButtonRow]> buttons;
+    in-out property <bool> invert-scroll;
 
     in property <[string]> rate-names;
     in property <[string]> debounce-names;
@@ -306,6 +307,11 @@ export component MainWindow inherits Window {
                                     }
                                 }
                                 Rectangle { }
+                            }
+                            Setting {
+                                title: "Invert scroll wheel";
+                                hint: "Reverses the scroll direction. Stored in the mouse.";
+                                Switch { enabled: root.editable; checked <=> root.invert-scroll; toggled => { root.edited(); } }
                             }
                         }
                     }

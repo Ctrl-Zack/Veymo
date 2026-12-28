@@ -32,7 +32,7 @@ The vendor app offers no lighting controls for the F5V2, so whether modes, speed
 
 Light modes: 0 static, 1 breathing, 2 single color cycle, 3 rainbow cycle, 4 marquee, 5 flow, 6 APM, 7 off.
 
-Button slots: 0 left, 1 right, 2 middle, 3 back, 4 forward. Action types are in `bk_mouse.rs`. Type 17 is a key: modifiers (Ctrl 1, Shift 2, Alt 4, Win 8), then HID usage.
+Button slots: 0 left, 1 right, 2 middle, 3 back, 4 forward. Action types are in `bk_mouse.rs`. Slots 16 and 17 hold scroll up (9) and scroll down (10) on a real F5V2. The app inverts the wheel by swapping them; whether the mouse obeys this is not yet verified on hardware. Type 17 is a key: modifiers (Ctrl 1, Shift 2, Alt 4, Win 8), then HID usage.
 
 ## Events
 

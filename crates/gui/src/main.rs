@@ -94,6 +94,7 @@ fn show(ui: &MainWindow, s: &Settings, keys: &[(String, u8)]) {
     ui.set_deep_sleep(index(&bk::DEEP_SLEEP_MIN, &s.light.deep_sleep_min));
     let rows = s.buttons.iter().enumerate().map(|(slot, &a)| row(slot, a, keys));
     ui.set_buttons(ModelRc::new(VecModel::from_iter(rows)));
+    ui.set_invert_scroll(s.invert_scroll);
     ui.set_dirty(false);
 }
 
@@ -111,6 +112,7 @@ fn collect(ui: &MainWindow, stored: &Settings, keys: &[(String, u8)]) -> Setting
     for (a, row) in s.buttons.iter_mut().zip(ui.get_buttons().iter()) {
         *a = row_action(&row, *a, keys);
     }
+    s.invert_scroll = ui.get_invert_scroll();
     s
 }
 
@@ -148,11 +150,7 @@ fn show_profile(ui: &MainWindow, settings: &str) -> bool {
 }
 
 fn is_on_mouse(settings: &str) -> bool {
-    let without_stage = |text: &str| -> Vec<String> {
-        let kept = text.lines().filter(|line| !line.starts_with(mouse_text::ACTIVE_STAGE));
-        kept.map(String::from).collect()
-    };
-    stored().is_some_and(|s| without_stage(&mouse_text::format(&s)) == without_stage(settings))
+    stored().is_some_and(|s| mouse_text::matches(settings, &s))
 }
 
 fn handle(ui: &MainWindow, update: Update, keys: &[(String, u8)]) {

@@ -8,6 +8,7 @@ A lightweight, native settings app for keyboards and mice. It replaces separate 
 
 - **DPI:** up to six stages, from 50 to 30,000 in steps of 50
 - **Buttons:** mouse, media, browser and DPI actions, or any key combination
+- **Scroll wheel:** invert the scroll direction, stored in the mouse (not yet verified on hardware)
 - **Performance:** polling rate, debounce, sleep timers, angle snapping and ripple control
 - **Keyboard keys:** make a key send another key or a shortcut
 - **Keyboard macros:** record or build up to 30 steps per key, stored in the keyboard

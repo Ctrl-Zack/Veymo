@@ -190,9 +190,37 @@ fn settings_write_only_what_changed() {
     assert_eq!(Mouse::new(&mut io).write_settings(&after).unwrap(), after);
     assert_eq!(io.writes, 2);
 
+    after.invert_scroll = true;
+    assert_eq!(Mouse::new(&mut io).write_settings(&after).unwrap(), after);
+    assert_eq!(io.stored[&8][51..57], [10, 0, 0, 9, 0, 0]);
+    after.invert_scroll = false;
+    assert_eq!(Mouse::new(&mut io).write_settings(&after).unwrap(), after);
+    assert_eq!(io.stored[&8][51..57], [9, 0, 0, 10, 0, 0]);
+    assert_eq!(io.writes, 4);
+
     let mut bad = after.clone();
     bad.rate_hz = 500;
     bad.light.debounce_ms = 5;
     assert!(Mouse::new(&mut io).write_settings(&bad).is_err());
-    assert_eq!(io.writes, 2);
+    assert_eq!(io.writes, 4);
+}
+
+#[test]
+fn unknown_wheel_actions_survive_other_changes() {
+    let mut io = Fake::default();
+    let mut rate = blank(RATE);
+    encode_rate(1000, &mut rate).unwrap();
+    let mut profile = blank(PROFILE);
+    profile.0[3] = 1;
+    let mut buttons = Block::parse(BUTTONS, 1, &hex(REAL_BUTTONS)).unwrap();
+    buttons.0[51] = 27;
+    buttons.seal(BUTTONS, 1);
+    for b in [hex(REAL_DPI), hex(REAL_LIGHT), buttons.0, rate.0, profile.0] {
+        io.stored.insert(b[0], b);
+    }
+    let mut settings = Mouse::new(&mut io).read_settings().unwrap();
+    assert!(!settings.invert_scroll);
+    settings.buttons[4] = Action::key(1, 6);
+    Mouse::new(&mut io).write_settings(&settings).unwrap();
+    assert_eq!(io.stored[&8][51..57], [27, 0, 0, 10, 0, 0]);
 }

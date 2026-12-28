@@ -282,6 +282,19 @@ pub fn set_action(b: &mut Block, slot: usize, a: Action) -> Result<()> {
     Ok(())
 }
 
+const WHEEL_AT: usize = 3 + 16 * 3;
+const WHEEL_NORMAL: [u8; 6] = [9, 0, 0, 10, 0, 0];
+const WHEEL_INVERTED: [u8; 6] = [10, 0, 0, 9, 0, 0];
+
+pub fn scroll_inverted(b: &Block) -> bool {
+    b.0[WHEEL_AT..WHEEL_AT + 6] == WHEEL_INVERTED
+}
+
+pub fn set_scroll_inverted(b: &mut Block, inverted: bool) {
+    let wheel = if inverted { WHEEL_INVERTED } else { WHEEL_NORMAL };
+    b.0[WHEEL_AT..WHEEL_AT + 6].copy_from_slice(&wheel);
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Event {
     Battery { percent: u8, charging: bool },

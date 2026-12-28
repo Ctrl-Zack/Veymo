@@ -6,6 +6,7 @@ pub struct Settings {
     pub light: Light,
     pub rate_hz: u16,
     pub buttons: [Action; 5],
+    pub invert_scroll: bool,
 }
 
 impl<T: Transport> Mouse<T> {
@@ -17,6 +18,7 @@ impl<T: Transport> Mouse<T> {
             light: Light::decode(&self.read(LIGHT, profile)?)?,
             rate_hz: decode_rate(&self.read(RATE, profile)?)?,
             buttons: std::array::from_fn(|slot| action(&buttons, slot)),
+            invert_scroll: scroll_inverted(&buttons),
         })
     }
 
@@ -35,6 +37,9 @@ impl<T: Transport> Mouse<T> {
                         if action(&old, slot) != a {
                             set_action(&mut block, slot, a)?;
                         }
+                    }
+                    if scroll_inverted(&old) != new.invert_scroll {
+                        set_scroll_inverted(&mut block, new.invert_scroll);
                     }
                     if !new.buttons.contains(&Action::LEFT_CLICK) {
                         return Err(Error::Invalid("one button must stay left click".into()));
