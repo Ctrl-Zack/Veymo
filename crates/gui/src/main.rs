@@ -13,7 +13,10 @@ use slint::{ComponentHandle, Model, ModelRc, SharedString, VecModel};
 use graph::RateHistory;
 use profiles::Device;
 use scroll::ScrollActivity;
-use kmcore::monitor::{limit_mouse_updates, stop_raw_mouse_input, Monitor, Sample};
+use kmcore::{
+    monitor::{limit_mouse_updates, stop_raw_mouse_input, Monitor, Sample},
+    window::{use_square_frame, Frame},
+};
 use std::{cell::{Cell, RefCell}, rc::Rc, sync::mpsc};
 use worker::Update;
 
@@ -356,7 +359,15 @@ fn main() -> Result<(), slint::PlatformError> {
             }
         });
     }
-    let _ = slint::invoke_from_event_loop(|| {
+    let theme = ui.global::<Theme>();
+    let rgb = |color: slint::Color| [color.red(), color.green(), color.blue()];
+    let frame = Frame {
+        background: rgb(theme.get_background()),
+        text: rgb(theme.get_text()),
+        border: rgb(theme.get_line()),
+    };
+    let _ = slint::invoke_from_event_loop(move || {
+        use_square_frame(&frame);
         stop_raw_mouse_input();
         limit_mouse_updates(true);
     });

@@ -1,4 +1,4 @@
-import { Button, ComboBox, LineEdit } from "std-widgets.slint";
+import { Button, ComboBox, LineEdit, Theme } from "widgets.slint";
 
 export global Profiles {
     in property <[string]> mouse-names;
@@ -27,7 +27,7 @@ export component ProfileBar inherits HorizontalLayout {
         }
     }
 
-    Text { text: "Profile"; vertical-alignment: center; }
+    Text { color: Theme.text; text: "Profile"; vertical-alignment: center; }
     ComboBox {
         width: 150px;
         enabled: root.enabled;

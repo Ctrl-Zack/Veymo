@@ -1,4 +1,4 @@
-import { Button, Palette } from "std-widgets.slint";
+import { Button, Theme } from "widgets.slint";
 
 export component Setting inherits HorizontalLayout {
     in property <string> title;
@@ -8,8 +8,8 @@ export component Setting inherits HorizontalLayout {
         alignment: center;
         horizontal-stretch: 1;
         spacing: 2px;
-        Text { text: root.title; font-size: 14px; }
-        if root.hint != "": Text { text: root.hint; font-size: 12px; opacity: 0.65; wrap: word-wrap; }
+        Text { color: Theme.text; text: root.title; font-size: 14px; }
+        if root.hint != "": Text { color: Theme.text; text: root.hint; font-size: 12px; opacity: 0.65; wrap: word-wrap; }
     }
     VerticalLayout { alignment: center; width: 170px; @children }
 }
@@ -22,12 +22,20 @@ export component Footer inherits HorizontalLayout {
     callback revert();
     callback apply();
     spacing: 8px;
-    Text {
-        text: root.status;
-        color: root.failed ? #d13438 : Palette.foreground;
+    Rectangle {
         horizontal-stretch: 1;
-        vertical-alignment: center;
-        wrap: word-wrap;
+        background: root.failed ? Theme.accent : Theme.background;
+        HorizontalLayout {
+            padding-left: root.failed ? 10px : 0px;
+            padding-right: root.failed ? 10px : 0px;
+            Text {
+                text: root.status;
+                color: root.failed ? Theme.background : Theme.text;
+                font-weight: root.failed ? 600 : 400;
+                vertical-alignment: center;
+                wrap: word-wrap;
+            }
+        }
     }
     Button { text: "Revert"; enabled: root.can-revert; clicked => { root.revert(); } }
     Button { text: "Apply"; primary: true; enabled: root.can-apply; clicked => { root.apply(); } }
@@ -39,10 +47,9 @@ export component DeviceCard inherits Rectangle {
     in property <string> detail;
     in property <bool> selected;
     callback clicked();
-    border-radius: 6px;
-    background: root.selected ? Palette.control-background : area.has-hover ? Palette.control-background.with-alpha(0.5) : transparent;
+    background: root.selected ? Theme.selected : area.has-hover ? Theme.hover : Theme.background;
     border-width: 1px;
-    border-color: root.selected ? Palette.accent-background : Palette.border;
+    border-color: root.selected ? Theme.accent : Theme.line;
     accessible-role: button;
     accessible-label: root.name;
     accessible-action-default => { root.clicked(); }
@@ -50,8 +57,8 @@ export component DeviceCard inherits Rectangle {
     VerticalLayout {
         padding: 12px;
         spacing: 4px;
-        Text { text: root.name; font-size: 15px; font-weight: 600; }
-        Text { text: root.connection; font-size: 12px; opacity: 0.7; }
-        if root.detail != "": Text { text: root.detail; font-size: 12px; opacity: 0.7; }
+        Text { text: root.name; font-size: 15px; font-weight: 600; color: Theme.text; }
+        Text { text: root.connection; font-size: 12px; opacity: 0.75; color: Theme.text; }
+        if root.detail != "": Text { text: root.detail; font-size: 12px; opacity: 0.75; color: Theme.text; }
     }
 }

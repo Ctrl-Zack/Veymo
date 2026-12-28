@@ -1,4 +1,4 @@
-# keymouse
+# Veymo
 
 A lightweight, native settings app for keyboards and mice. It replaces separate vendor utilities with one small program that stores settings on the device and leaves nothing running when closed.
 
@@ -34,20 +34,26 @@ A lightweight, native settings app for keyboards and mice. It replaces separate 
 
 Measured on one Windows 11 PC with an IGNIX F5V2 connected:
 
-| | keymouse | IGNIX V2 1.0.0 |
+| | Veymo | IGNIX V2 1.0.0 |
 |---|---|---|
 | Private memory | 5.9 MB | 142.7 MB |
 | Processes | 1 | 4 |
 
 ## Building from source
 
-Requirements: Windows and [Rust](https://rustup.rs). The repository selects the GNU toolchain, so the Visual Studio C++ tools are not needed.
+Requirements: Windows and [Rust](https://rustup.rs). The repository selects the GNU toolchain, so the Visual Studio C++ tools are not needed. If `windres` from MinGW-w64 is installed, the program file also gets its icon.
 
 ```sh
 cargo build --release -p gui -p km
 ```
 
-This creates `target/release/gui.exe` (the app) and `target/release/km.exe` (the command-line tool). The first build takes several minutes.
+This creates `target/release/veymo.exe` (the app) and `target/release/km.exe` (the command-line tool). The first build takes several minutes.
+
+While developing, use the `fast` profile. Its first build is also slow, but later ones take seconds. The program is larger and ends up in `target/fast/veymo.exe`:
+
+```sh
+cargo build --profile fast -p gui
+```
 
 Run the tests with:
 
@@ -57,7 +63,7 @@ cargo test
 
 ## Usage
 
-Close the vendor's app first, connect the device, and start `gui.exe`. Changes are sent only when you select **Apply**.
+Close the vendor's app first, connect the device, and start `veymo.exe`. Changes are sent only when you select **Apply**.
 
 Command line:
 

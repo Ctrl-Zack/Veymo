@@ -1,0 +1,44 @@
+import { Theme } from "widgets.slint";
+
+component Search inherits HorizontalLayout {
+    in property <string> device;
+    in property <string> found;
+    in property <bool> done;
+    spacing: 16px;
+    Text { width: 80px; text: root.device; font-size: 13px; color: Theme.muted; }
+    Text { text: root.done ? root.found : "Looking..."; font-size: 13px; color: root.done ? Theme.text : Theme.muted; }
+}
+
+export component LoadingScreen inherits Rectangle {
+    in property <string> mouse;
+    in property <string> keyboard;
+    in property <bool> mouse-done;
+    in property <bool> keyboard-done;
+    background: Theme.background;
+    TouchArea { }
+    VerticalLayout {
+        x: (parent.width - self.width) / 2;
+        y: (parent.height - self.height) / 2;
+        width: 320px;
+        height: self.preferred-height;
+        spacing: 10px;
+        HorizontalLayout {
+            spacing: 16px;
+            Image { source: @image-url("logo.png"); width: 64px; height: 64px; image-rendering: smooth; accessible-role: none; }
+            Text { color: Theme.text; text: "Veymo"; font-size: 28px; font-weight: 700; vertical-alignment: center; }
+        }
+        track := Rectangle {
+            height: 6px;
+            background: Theme.hover;
+            clip: true;
+            Rectangle {
+                x: -self.width + (parent.width + self.width) * mod(animation-tick() / 1ms, 1200) / 1200;
+                width: 80px;
+                background: Theme.accent;
+            }
+        }
+        Rectangle { height: 6px; }
+        Search { device: "Mouse"; found: root.mouse; done: root.mouse-done; }
+        Search { device: "Keyboard"; found: root.keyboard; done: root.keyboard-done; }
+    }
+}
